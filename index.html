@@ -5151,31 +5151,13 @@ function horasFunc(fId){
   return Object.values(S.grade[fId]||{}).reduce((a,h)=>a+(+h||0),0);
 }
 
+// Custo de pessoal por turma da competência aberta. Usa a MESMA regra do Histórico e do
+// Comparativo (custoPessoalPorTurmaOf): só a parte da Sociedade de quem é dividido entre as
+// empresas (rateioEmpresas) e o critério de rateio entre turmas de cada funcionário (horas ou
+// faturamento). Antes esta função usava o custo cheio (100% na Sociedade) e ignorava o
+// critério "faturamento", e por isso as telas Custo por Turma e Resultado não batiam com o Histórico.
 function custoPessoalPorTurma(){
-  const r={};
-  S.turmas.forEach(t=>r[t.id]=0);
-  S.funcs.filter(f=>f.ativo!==false).forEach(f=>{
-    const ct=custoFunc(f);
-    const gh=S.grade[f.id]||{};
-    // Horistas: peso = horas × valor_hr_aula (custo real por turma)
-    // Não-horistas: peso = apenas horas (salário fixo rateado proporcional às horas)
-    const isHorista=(f.regime==='HORISTA');
-    const pesoPorTurma={};
-    let totPeso=0;
-    S.turmas.forEach(t=>{
-      const h=+(gh[t.id]||0);
-      const hra=+(t.hra||0);
-      const peso = isHorista && hra>0 ? h*hra : h;
-      pesoPorTurma[t.id]=peso;
-      totPeso+=peso;
-    });
-    if(totPeso===0) return;
-    S.turmas.forEach(t=>{
-      const peso=pesoPorTurma[t.id];
-      if(peso>0) r[t.id]=(r[t.id]||0)+(peso/totPeso)*ct;
-    });
-  });
-  return r;
+  return custoPessoalPorTurmaOf(S, currentComp);
 }
 
 function custoDespPorTurma(){
@@ -5900,15 +5882,18 @@ function setGrade(fId,tId,val){
 function renderCusto(){
   const cp=custoPessoalPorTurma();
   const ativos=S.funcs.filter(f=>f.ativo!==false);
-  const totPessoal=ativos.reduce((a,f)=>a+custoFunc(f),0);
+  // Folha considerada no Custo por Turma = só a parte da Sociedade de cada funcionário
+  const totPessoal=ativos.reduce((a,f)=>a+custoFuncSociedade(f,currentComp),0);
+  const totOutras=ativos.reduce((a,f)=>a+custoFunc(f),0)-totPessoal; // parte de Cantina/TMS/TS
   const totAlocado=Object.values(cp).reduce((a,v)=>a+v,0);
-  const naoAlocCusto=ativos.filter(f=>horasFunc(f.id)===0).reduce((a,f)=>a+custoFunc(f),0);
+  const semGrade=ativos.filter(f=>f.criterioRateio!=='faturamento' && horasFunc(f.id)===0);
+  const naoAlocCusto=semGrade.reduce((a,f)=>a+custoFuncSociedade(f,currentComp),0);
 
   g('kpi-custo').innerHTML=`
-    <div class="kpi gold"><div class="kpi-lbl">Total Folha de Pagamento</div><div class="kpi-val">${R$(totPessoal)}</div></div>
+    <div class="kpi gold" title="Parte da Sociedade. ${R$(totOutras)} da folha cadastrada pertencem à Cantina, TMS e TS e ficam fora do Custo por Turma."><div class="kpi-lbl">Total Folha (parte da Sociedade)</div><div class="kpi-val">${R$(totPessoal)}</div></div>
     <div class="kpi pos"><div class="kpi-lbl">Custo Alocado nas Turmas</div><div class="kpi-val">${R$(totAlocado)}</div></div>
     <div class="kpi neg"><div class="kpi-lbl">Custo Não Alocado (ADM)</div><div class="kpi-val">${R$(naoAlocCusto)}</div></div>
-    <div class="kpi navy"><div class="kpi-lbl">Funcionários sem Grade</div><div class="kpi-val">${ativos.filter(f=>horasFunc(f.id)===0).length}</div></div>`;
+    <div class="kpi navy"><div class="kpi-lbl">Funcionários sem Grade</div><div class="kpi-val">${semGrade.length}</div></div>`;
 
   const tb=g('tb-custo'), tf=g('tf-custo');
   if(!S.turmas.length){
@@ -5947,7 +5932,7 @@ function renderCusto(){
         <td class="mono" style="font-size:10.5px;color:var(--g400)">${f.id}</td>
         <td>${f.nome}</td>
         <td>${regimeBadge[f.regime]||f.regime}</td>
-        <td class="mono tr neg">${R$(custoFunc(f))}</td>
+        <td class="mono tr neg">${R$(custoFuncSociedade(f,currentComp))}</td>
         <td style="color:var(--gold);font-size:11.5px">Lance na aba Rateio de Despesas</td>
       </tr>`).join('')
     :`<tr><td colspan="5" class="tc" style="padding:22px;color:var(--green)">✅ Todos os funcionários têm horas alocadas na grade (ou estão configurados para ratear por faturamento).</td></tr>`;
