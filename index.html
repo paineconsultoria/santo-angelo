@@ -2478,7 +2478,15 @@ function resultadoDaEmpresaMesRateado(empresaId, comp){
   return tot;
 }
 
-async function cloudSaveResultadoMes(empresa, comp){
+// Salvamentos da mesma linha (empresa+mês) são enfileirados: sem isso, duas edições
+// seguidas podiam chegar fora de ordem no banco e a mais antiga sobrescrevia a nova.
+const _filaSaveResultado = {};
+function cloudSaveResultadoMes(empresa, comp){
+  const k = empresa+'|'+comp;
+  _filaSaveResultado[k] = (_filaSaveResultado[k]||Promise.resolve()).then(()=>_cloudSaveResultadoMes(empresa, comp)).catch(err=>console.error(err));
+  return _filaSaveResultado[k];
+}
+async function _cloudSaveResultadoMes(empresa, comp){
   const d = resultadoGrupo[empresa] && resultadoGrupo[empresa][comp]; if(!d) return;
   pendingCloudSaves++;
   const { error } = await sb.from('resultado_mensal').upsert({
@@ -2956,13 +2964,32 @@ function copiarRateioMes1ParaTodos(){
   showToast('✅ Configuração de Janeiro copiada para todos os meses!');
 }
 
+/* ── RESULTADO FINANCEIRO / NÃO OPERACIONAL ──────────────────────────
+   Fica FORA do resultado operacional. Os valores são gravados na mesma tabela
+   resultado_despesa_conta, com códigos "FIN.xx" (sempre em valor positivo);
+   o "sinal" diz se a linha soma (+) ou subtrai (−) no resultado financeiro.
+   Essas contas não fazem parte do plano de contas de despesa, por isso não
+   entram em Despesa Realizado, no rateio entre empresas nem no Rateio de Despesas. */
+const CONTAS_FINANCEIRAS = [
+  {cod:'FIN.01', nome:'Rendimentos de aplicações financeiras',                 sinal:+1},
+  {cod:'FIN.02', nome:'(−) IRRF / IOF sobre aplicações',                       sinal:-1},
+  {cod:'FIN.03', nome:'Outras receitas não operacionais (aluguéis, recicláveis)', sinal:+1},
+  {cod:'FIN.04', nome:'(−) Outras despesas não operacionais',                   sinal:-1},
+];
+function ehContaFinanceira(cod){ return typeof cod==='string' && cod.startsWith('FIN.'); }
+// Resultado financeiro/não operacional (líquido) de uma empresa (ou consolidado) num mês
+function resultadoFinanceiroEmpresaMes(empresaId, comp){
+  return CONTAS_FINANCEIRAS.reduce((acc,c)=>acc + c.sinal*valorContaEmpresaMes(empresaId, c.cod, comp), 0);
+}
+
 // Soma de todas as contas de despesa de uma empresa (ou do consolidado) num mês
+// (ignora as contas FIN.xx do resultado financeiro)
 function despesaTotalEmpresaMes(empresaId, comp){
   if(empresaId==='consolidado'){
     return EMPRESAS_GRUPO.reduce((acc,e)=>acc+despesaTotalEmpresaMes(e.id,comp),0);
   }
   const contas = despesaContas[empresaId]||{};
-  return Object.keys(contas).reduce((acc,cod)=>acc+(contas[cod][comp]||0),0);
+  return Object.keys(contas).reduce((acc,cod)=>acc+(ehContaFinanceira(cod)?0:(contas[cod][comp]||0)),0);
 }
 
 // Soma a despesa de um único GRUPO do plano de contas (ex: "1. Pessoal e Encargos") pra uma empresa/mês
@@ -3076,7 +3103,10 @@ function renderPreenchimento(){
     let tot=0;
     const cels = meses.map(mm=>{
       const d = resultadoDaEmpresaMes(emp, mm.comp);
+      const finMes = resultadoFinanceiroEmpresaMes(emp, mm.comp);
       const val = field==='resultadoR' ? d.receitaR-d.despesaR
+                : field==='resultadoFin' ? finMes
+                : field==='resultadoLiq' ? d.receitaR-d.despesaR+finMes
                 : field==='resultadoO' ? d.receitaO-d.despesaO
                 : field==='pctR' ? (d.receitaO? d.receitaR/d.receitaO*100 : null)
                 : field==='pctD' ? (d.despesaO? d.despesaR/d.despesaO*100 : null)
@@ -3100,7 +3130,9 @@ function renderPreenchimento(){
   resumoRows += linhaResumo('Desconto Concedido', 'descontoConcedido', true, v=>v>0?'var(--red)':'');
   resumoRows += linhaResumo('Receita Realizado (líquida)', 'receitaR', true);
   resumoRows += linhaResumo('Despesa Realizado', 'despesaR', false);
-  resumoRows += linhaResumo('Resultado Realizado', 'resultadoR', false, v=>v>=0?'var(--green)':'var(--red)');
+  resumoRows += linhaResumo('Resultado Operacional', 'resultadoR', false, v=>v>=0?'var(--green)':'var(--red)');
+  resumoRows += linhaResumo('Resultado Financeiro / Não Operacional', 'resultadoFin', false, v=>v>=0?'var(--green)':'var(--red)');
+  resumoRows += linhaResumo('Resultado Líquido', 'resultadoLiq', false, v=>v>=0?'var(--green)':'var(--red)');
   resumoRows += linhaResumo('Receita Orçado', 'receitaO', true);
   resumoRows += linhaResumo('Despesa Orçado', 'despesaO', true);
   resumoRows += linhaResumo('Resultado Orçado', 'resultadoO', false);
@@ -3152,7 +3184,29 @@ function renderPreenchimento(){
       detalheRows += `<tr><td style="padding-left:44px;color:var(--g600);font-size:11.5px"><span style="font-family:'Inter',sans-serif;font-variant-numeric:tabular-nums;color:var(--g400);margin-right:6px">${row.cod}</span>${row.nome}${customBadge}${editadaBadge}${editBtn}${delBtn}${restaurarBtn}</td>${cels}<td class="tr" style="background:var(--g100)">${R$(totLinha)}</td></tr>`;
     }
   });
+  detalheRows += blocoResultadoFinanceiroHtml(emp, meses, !readonly);
   g('tb-grupo-detalhe').innerHTML = detalheRows;
+}
+
+// Bloco "Resultado Financeiro / Não Operacional" no fim do balancete (fora do operacional)
+function blocoResultadoFinanceiroHtml(emp, meses, editavel){
+  const corFin = '#1d5c4a';
+  const totMes = meses.map(mm=>resultadoFinanceiroEmpresaMes(emp, mm.comp));
+  const totAno = totMes.reduce((a,b)=>a+b,0);
+  let h = `<tr><td colspan="${meses.length+2}" style="padding:6px;background:#fff;border:none"></td></tr>`;
+  h += `<tr><td style="font-weight:700;background:${corFin};color:#fff" title="Fica fora do resultado operacional: não entra em Despesa Realizado nem no rateio">7. Resultado Financeiro e Não Operacional <span style="font-weight:400;font-size:10.5px;opacity:.85">(fora do operacional)</span></td>${totMes.map(v=>`<td class="tr" style="font-weight:700;background:${corFin};color:#fff">${R$(v)}</td>`).join('')}<td class="tr" style="font-weight:700;background:${corFin};color:#fff">${R$(totAno)}</td></tr>`;
+  CONTAS_FINANCEIRAS.forEach(c=>{
+    const vals = meses.map(mm=>valorContaEmpresaMes(emp, c.cod, mm.comp));
+    const tot = vals.reduce((a,b)=>a+b,0);
+    const cels = vals.map((v,i)=> editavel
+      ? `<td class="tr"><input type="text" inputmode="decimal" value="${N$(v||0)}" style="width:100px;text-align:right;border:1px solid var(--g200);border-radius:7px;padding:3px 5px;font-family:'Inter',sans-serif;font-variant-numeric:tabular-nums;font-size:11.5px" oninput="maskMoneyInput(this)" onchange="setContaValor('${emp}','${c.cod}','${meses[i].comp}',unmaskMoneyInput(this.value))"></td>`
+      : `<td class="tr"${c.sinal<0&&v?' style="color:var(--red)"':''}>${R$(c.sinal*v)}</td>`).join('');
+    h += `<tr><td style="padding-left:44px;color:var(--g600);font-size:11.5px"><span style="font-family:'Inter',sans-serif;font-variant-numeric:tabular-nums;color:var(--g400);margin-right:6px">${c.cod}</span>${c.nome}</td>${cels}<td class="tr" style="background:var(--g100)">${R$(c.sinal*tot)}</td></tr>`;
+  });
+  if(editavel){
+    h += `<tr><td colspan="${meses.length+2}" style="font-size:10.5px;color:var(--g400);padding-left:44px">Digite os valores sempre positivos — as linhas com (−) são subtraídas automaticamente.</td></tr>`;
+  }
+  return h;
 }
 
 /* ═══════════════════════════════════════════════════════
@@ -3170,7 +3224,11 @@ function renderVisualizacao(){
     let tot=0;
     const cels = meses.map(mm=>{
       const d = resultadoDaEmpresaMesRateado(emp, mm.comp);
-      const val = field==='resultadoR' ? d.receitaR-d.despesaR : d[field];
+      const finMes = resultadoFinanceiroEmpresaMes(emp, mm.comp);
+      const val = field==='resultadoR' ? d.receitaR-d.despesaR
+                : field==='resultadoFin' ? finMes
+                : field==='resultadoLiq' ? d.receitaR-d.despesaR+finMes
+                : d[field];
       if(typeof val === 'number') tot += val;
       const cor = corFn ? corFn(val) : '';
       return `<td class="tr"${cor?` style="color:${cor}"`:''}>${R$(val)}</td>`;
@@ -3181,7 +3239,9 @@ function renderVisualizacao(){
   let resumoRows='';
   resumoRows += linhaVis('Receita Realizado', 'receitaR');
   resumoRows += linhaVis('Despesa Realizado (após rateio)', 'despesaR');
-  resumoRows += linhaVis('Resultado Realizado (após rateio)', 'resultadoR', v=>v>=0?'var(--green)':'var(--red)');
+  resumoRows += linhaVis('Resultado Operacional (após rateio)', 'resultadoR', v=>v>=0?'var(--green)':'var(--red)');
+  resumoRows += linhaVis('Resultado Financeiro / Não Operacional', 'resultadoFin', v=>v>=0?'var(--green)':'var(--red)');
+  resumoRows += linhaVis('Resultado Líquido (após rateio)', 'resultadoLiq', v=>v>=0?'var(--green)':'var(--red)');
   g('tb-grupo-resumo-vis').innerHTML = resumoRows;
 
   /* ---- DETALHE POR CONTA ---- */
@@ -3219,6 +3279,7 @@ function renderVisualizacao(){
       detalheRows += `<tr><td style="padding-left:44px;color:var(--g600);font-size:11.5px"><span style="font-family:'Inter',sans-serif;font-variant-numeric:tabular-nums;color:var(--g400);margin-right:6px">${row.cod}</span>${row.nome}${customBadge}${badge}</td>${cels}<td class="tr" style="background:var(--g100)">${R$(totLinha)}</td></tr>`;
     }
   });
+  detalheRows += blocoResultadoFinanceiroHtml(emp, meses, false);
   g('tb-grupo-detalhe-vis').innerHTML = detalheRows;
 }
 
