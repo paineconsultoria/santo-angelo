@@ -2977,6 +2977,17 @@ const CONTAS_FINANCEIRAS = [
   {cod:'FIN.04', nome:'(−) Outras despesas não operacionais',                   sinal:-1},
 ];
 function ehContaFinanceira(cod){ return typeof cod==='string' && cod.startsWith('FIN.'); }
+
+/* ── RECEBIDO ANTECIPADO (matrículas/rematrículas do ano seguinte) ─────────────────
+   Regime de caixa: o valor continua dentro da Receita Líquida Total (receitaR), que é o
+   total recebido no mês. Aqui só se informa QUANTO desse total já é do ano seguinte, para
+   o resumo mostrar a Receita Líquida do ano corrente separada. Gravado na tabela
+   resultado_despesa_conta com o código REC.01 (valor positivo), fora das despesas. */
+const COD_RECEB_ANTECIPADO = 'REC.01';
+function ehContaReceitaAntecipada(cod){ return typeof cod==='string' && cod.startsWith('REC.'); }
+function recebidoAntecipadoEmpresaMes(empresaId, comp){
+  return valorContaEmpresaMes(empresaId, COD_RECEB_ANTECIPADO, comp);
+}
 // Resultado financeiro/não operacional (líquido) de uma empresa (ou consolidado) num mês
 function resultadoFinanceiroEmpresaMes(empresaId, comp){
   return CONTAS_FINANCEIRAS.reduce((acc,c)=>acc + c.sinal*valorContaEmpresaMes(empresaId, c.cod, comp), 0);
@@ -2989,7 +3000,7 @@ function despesaTotalEmpresaMes(empresaId, comp){
     return EMPRESAS_GRUPO.reduce((acc,e)=>acc+despesaTotalEmpresaMes(e.id,comp),0);
   }
   const contas = despesaContas[empresaId]||{};
-  return Object.keys(contas).reduce((acc,cod)=>acc+(ehContaFinanceira(cod)?0:(contas[cod][comp]||0)),0);
+  return Object.keys(contas).reduce((acc,cod)=>acc+((ehContaFinanceira(cod)||ehContaReceitaAntecipada(cod))?0:(contas[cod][comp]||0)),0);
 }
 
 // Soma a despesa de um único GRUPO do plano de contas (ex: "1. Pessoal e Encargos") pra uma empresa/mês
@@ -3104,7 +3115,10 @@ function renderPreenchimento(){
     const cels = meses.map(mm=>{
       const d = resultadoDaEmpresaMes(emp, mm.comp);
       const finMes = resultadoFinanceiroEmpresaMes(emp, mm.comp);
+      const antecMes = recebidoAntecipadoEmpresaMes(emp, mm.comp);
       const val = field==='resultadoR' ? d.receitaR-d.despesaR
+                : field==='receitaAno' ? d.receitaR-antecMes
+                : field==='recAntecipado' ? antecMes
                 : field==='resultadoFin' ? finMes
                 : field==='resultadoLiq' ? d.receitaR-d.despesaR+finMes
                 : field==='resultadoO' ? d.receitaO-d.despesaO
@@ -3117,7 +3131,10 @@ function renderPreenchimento(){
         return `<td class="tr"${cor?` style="color:${cor}"`:''}>${val===null?'—':PC(val)}</td>`;
       }
       if(editable && !readonly){
-        return `<td class="tr"><input type="text" inputmode="decimal" value="${N$(val||0)}" style="width:110px;text-align:right;border:1px solid var(--g200);border-radius:7px;padding:4px 6px;font-family:'Inter',sans-serif;font-variant-numeric:tabular-nums" oninput="maskMoneyInput(this)" onchange="setResultadoField('${emp}','${mm.comp}','${field}',unmaskMoneyInput(this.value))"></td>`;
+        const acao = field==='recAntecipado'
+          ? `setContaValor('${emp}','${COD_RECEB_ANTECIPADO}','${mm.comp}',unmaskMoneyInput(this.value))`
+          : `setResultadoField('${emp}','${mm.comp}','${field}',unmaskMoneyInput(this.value))`;
+        return `<td class="tr"><input type="text" inputmode="decimal" value="${N$(val||0)}" style="width:110px;text-align:right;border:1px solid var(--g200);border-radius:7px;padding:4px 6px;font-family:'Inter',sans-serif;font-variant-numeric:tabular-nums" oninput="maskMoneyInput(this)" onchange="${acao}"></td>`;
       }
       return `<td class="tr"${cor?` style="color:${cor}"`:''}>${R$(val)}</td>`;
     }).join('');
@@ -3125,10 +3142,13 @@ function renderPreenchimento(){
     return `<tr><td><strong>${label}</strong></td>${cels}${totCel}</tr>`;
   };
 
+  const anoSel = parseInt(g('grupo-ano-sel').value)||2026;
   let resumoRows = '';
   resumoRows += linhaResumo('Receita Bruta', 'receitaBruta', true);
   resumoRows += linhaResumo('Desconto Concedido', 'descontoConcedido', true, v=>v>0?'var(--red)':'');
-  resumoRows += linhaResumo('Receita Realizado (líquida)', 'receitaR', true);
+  resumoRows += linhaResumo(`Receita Líquida ${anoSel}`, 'receitaAno', false);
+  resumoRows += linhaResumo(`(+) Recebido antecipado – ${anoSel+1} (matrículas/rematrículas)`, 'recAntecipado', true);
+  resumoRows += linhaResumo('Receita Líquida Total (caixa)', 'receitaR', true);
   resumoRows += linhaResumo('Despesa Realizado', 'despesaR', false);
   resumoRows += linhaResumo('Resultado Operacional', 'resultadoR', false, v=>v>=0?'var(--green)':'var(--red)');
   resumoRows += linhaResumo('Resultado Financeiro / Não Operacional', 'resultadoFin', false, v=>v>=0?'var(--green)':'var(--red)');
@@ -3225,7 +3245,10 @@ function renderVisualizacao(){
     const cels = meses.map(mm=>{
       const d = resultadoDaEmpresaMesRateado(emp, mm.comp);
       const finMes = resultadoFinanceiroEmpresaMes(emp, mm.comp);
+      const antecMes = recebidoAntecipadoEmpresaMes(emp, mm.comp);
       const val = field==='resultadoR' ? d.receitaR-d.despesaR
+                : field==='receitaAno' ? d.receitaR-antecMes
+                : field==='recAntecipado' ? antecMes
                 : field==='resultadoFin' ? finMes
                 : field==='resultadoLiq' ? d.receitaR-d.despesaR+finMes
                 : d[field];
@@ -3237,7 +3260,10 @@ function renderVisualizacao(){
   };
 
   let resumoRows='';
-  resumoRows += linhaVis('Receita Realizado', 'receitaR');
+  const anoVis = parseInt(g('grupo-ano-sel').value)||2026;
+  resumoRows += linhaVis(`Receita Líquida ${anoVis}`, 'receitaAno');
+  resumoRows += linhaVis(`(+) Recebido antecipado – ${anoVis+1}`, 'recAntecipado');
+  resumoRows += linhaVis('Receita Líquida Total (caixa)', 'receitaR');
   resumoRows += linhaVis('Despesa Realizado (após rateio)', 'despesaR');
   resumoRows += linhaVis('Resultado Operacional (após rateio)', 'resultadoR', v=>v>=0?'var(--green)':'var(--red)');
   resumoRows += linhaVis('Resultado Financeiro / Não Operacional', 'resultadoFin', v=>v>=0?'var(--green)':'var(--red)');
