@@ -2504,7 +2504,7 @@ async function cloudLoadDespesaContas(){
     const PAGE = 1000;
     let from = 0;
     while(true){
-      const { data, error } = await sb.from('resultado_despesa_conta').select('*').range(from, from+PAGE-1);
+      const { data, error } = await sb.from('resultado_despesa_conta').select('*').order('empresa').order('codigo').order('competencia').range(from, from+PAGE-1); // ordem fixa: sem ela a paginação pula/repete linhas
       if(error) throw error;
       (data||[]).forEach(r=>{
         if(!despesaContas[r.empresa]) despesaContas[r.empresa]={};
@@ -2553,7 +2553,7 @@ async function cloudLoadRateioConfig(){
     const PAGE = 1000;
     let from = 0;
     while(true){
-      const { data, error } = await sb.from('resultado_rateio_config').select('*').range(from, from+PAGE-1);
+      const { data, error } = await sb.from('resultado_rateio_config').select('*').order('codigo').order('competencia').range(from, from+PAGE-1); // ordem fixa para paginar
       if(error) throw error;
       (data||[]).forEach(r=>{
         if(!rateioConfig[r.codigo]) rateioConfig[r.codigo]={};
