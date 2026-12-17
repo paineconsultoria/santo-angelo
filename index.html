@@ -344,6 +344,16 @@ th.sortable:not(.asc):not(.desc) .sort-arrow::after{content:'⇅';}
 .adm-msg{padding:12px 16px;border-radius:9px;margin-bottom:16px;font-size:13px;font-weight:500;}
 .adm-msg.ok{background:#e8f6ee;color:#1d6b3f;border:1px solid #b9e2c9;}
 .adm-msg.erro{background:var(--red-lt);color:var(--red);border:1px solid #f1c1c1;}
+.painel-plat{position:fixed;inset:0;z-index:998;overflow:auto;background:var(--bg);}
+.painel-topo{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:18px;padding:12px 30px;background:var(--navy);border-bottom:3px solid var(--gold);}
+.painel-marca img{display:block;max-height:38px;max-width:140px;}
+.painel-marca span{font-family:'Manrope',sans-serif;font-size:20px;font-weight:800;color:#fff;}
+.painel-nome{flex:1;color:var(--gold-lt);font-size:12px;font-weight:700;letter-spacing:1.1px;text-transform:uppercase;}
+.painel-user{display:flex;align-items:center;gap:12px;color:rgba(255,255,255,.8);font-size:12.5px;}
+.painel-user .btn-tiny{flex:none;}
+#tab-admin{max-width:1200px;margin:0 auto;}
+#tab-admin .btn-acessar{flex:none;background:var(--gold);color:var(--navy);border:1px solid var(--gold);font-weight:700;}
+#tab-admin .btn-acessar:hover{background:var(--gold-lt);border-color:var(--gold-lt);}
 #tab-admin td{padding:8px 10px;vertical-align:middle;}
 #tab-admin .adm-acoes{white-space:nowrap;text-align:right;}
 #tab-admin .adm-acoes button{margin-left:6px;}
@@ -440,6 +450,95 @@ table [style*="IBM Plex"]{font-family:'Inter',sans-serif!important}
   </div>
 </div>
 
+<!-- ═══════════════ PAINEL DA PLATAFORMA (só o usuário master) ═══════════════
+     Aparece logo depois do login do administrador da plataforma, antes de qualquer escola. -->
+<div id="painel-plataforma" class="painel-plat" style="display:none">
+  <header class="painel-topo">
+    <div class="painel-marca">
+      <img src="vital-logo.png" alt="Vital" onerror="this.style.display='none';this.nextElementSibling.style.display='block'">
+      <span style="display:none">Vital</span>
+    </div>
+    <div class="painel-nome">Painel da plataforma</div>
+    <div class="painel-user"><span id="painel-user-email"></span><button class="btn-tiny" onclick="doLogout()">🚪 Sair</button></div>
+  </header>
+<div id="tab-admin">
+  <div class="page-hdr">
+    <div>
+      <div class="page-title">Escolas e usuários</div>
+      <div class="page-desc">Crie escolas, ajuste empresas e CNPJs, cadastre as pessoas e entre em qualquer escola com acesso total.</div>
+    </div>
+    <button class="btn btn-gold" onclick="admNovaEscola()">＋ Nova escola</button>
+  </div>
+  <div class="content">
+    <div class="adm-msg" id="adm-msg" style="display:none"></div>
+
+    <div class="card">
+      <div class="card-hdr"><div class="card-title">Escolas</div></div>
+      <div class="card-body" style="padding:0">
+        <table class="zebra">
+          <thead><tr><th style="text-align:left;padding:10px 14px">Escola</th><th style="text-align:left">Empresas do grupo</th><th>Usuários</th><th>Situação</th><th></th></tr></thead>
+          <tbody id="adm-escolas"><tr><td colspan="5" style="padding:16px">Carregando…</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card" id="adm-escola-card" style="display:none">
+      <div class="card-hdr"><div class="card-title" id="adm-escola-titulo">Escola</div></div>
+      <div class="card-body">
+        <div class="form-row">
+          <div class="form-group span2"><label>Nome da escola</label><input id="adm-e-nome" maxlength="120"></div>
+          <div class="form-group"><label>Apelido (sem espaços)</label><input id="adm-e-slug" maxlength="60" placeholder="ex.: colegio-x"></div>
+          <div class="form-group"><label>Situação</label>
+            <select id="adm-e-ativo"><option value="1">Ativa</option><option value="0">Desativada (some do login)</option></select>
+          </div>
+        </div>
+        <div class="sub-hdr">Empresas do grupo</div>
+        <table style="margin-bottom:14px">
+          <thead><tr><th style="text-align:left;width:190px">Posição</th><th style="width:60px">Usar</th><th style="text-align:left">Nome na tela</th><th style="text-align:left;width:210px">CNPJ</th></tr></thead>
+          <tbody id="adm-e-empresas"></tbody>
+        </table>
+        <div class="sub-hdr">Saldos bancários</div>
+        <div class="form-row">
+          <div class="form-group"><label>Empresas com aplicação</label><input id="adm-e-aplic-emp" placeholder="separe por vírgula"></div>
+          <div class="form-group"><label>Aplicações</label><input id="adm-e-aplic" placeholder="ex.: CDB, POUPANÇA"></div>
+          <div class="form-group"><label>Contas correntes</label><input id="adm-e-cc" placeholder="separe por vírgula"></div>
+        </div>
+        <div style="display:flex;gap:10px;justify-content:flex-end">
+          <button class="btn btn-ghost" onclick="g('adm-escola-card').style.display='none'">Cancelar</button>
+          <button class="btn btn-primary" id="adm-e-salvar" onclick="admSalvarEscola()">Salvar escola</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-hdr">
+        <div class="card-title">Usuários</div>
+        <select id="adm-u-escola" onchange="admRenderUsuarios()" style="width:auto;min-width:240px;padding:7px 10px"></select>
+      </div>
+      <div class="card-body" style="padding:0">
+        <table class="zebra">
+          <thead><tr><th style="text-align:left;padding:10px 14px">Nome</th><th style="text-align:left">E-mail</th><th style="text-align:left">Perfil</th><th>Último acesso</th><th></th></tr></thead>
+          <tbody id="adm-usuarios"></tbody>
+        </table>
+      </div>
+      <div class="card-body" style="border-top:1px solid var(--g200)">
+        <div class="sub-hdr" style="margin-top:-20px">Cadastrar pessoa nesta escola</div>
+        <div class="form-row">
+          <div class="form-group"><label>Nome</label><input id="adm-u-nome" maxlength="120"></div>
+          <div class="form-group"><label>E-mail (login)</label><input id="adm-u-email" type="email" maxlength="200"></div>
+          <div class="form-group"><label>Senha inicial (mín. 8)</label><input id="adm-u-senha" type="text" autocomplete="new-password" maxlength="72"></div>
+          <div class="form-group"><label>Perfil</label>
+            <select id="adm-u-papel"><option value="coordenacao">Coordenação</option><option value="funcionario" selected>Funcionário</option><option value="simulacao">Simulação (só leitura)</option></select>
+          </div>
+        </div>
+        <div style="font-size:12px;color:var(--g400);margin-bottom:12px">Se o e-mail já tiver login (por exemplo, em outra escola), a pessoa só ganha acesso a esta escola e a senha dela não muda.</div>
+        <div style="display:flex;justify-content:flex-end"><button class="btn btn-primary" id="adm-u-salvar" onclick="admCriarUsuario()">Cadastrar</button></div>
+      </div>
+    </div>
+  </div>
+</div>
+</div>
+
 <!-- ═══════════════ SIDEBAR ═══════════════ -->
 <nav class="sidebar" style="display:none">
   <div class="sb-header">
@@ -516,21 +615,11 @@ table [style*="IBM Plex"]{font-family:'Inter',sans-serif!important}
         </div>
       </div>
     </div>
-    <div class="nav-group" id="navgrp-plataforma" style="display:none">
-      <div class="nav-group-label" onclick="toggleNavGroup('plataforma')">
-        <span>Plataforma</span><span class="nav-group-chevron" id="chev-plataforma">▾</span>
-      </div>
-      <div class="nav-group-items" id="items-plataforma">
-        <div class="nav-item" data-tab="admin" onclick="goTab('admin',this)" style="display:none">
-          <span class="nav-icon">🛡️</span><span>Administração</span>
-        </div>
-      </div>
-    </div>
-  </div>
   <div class="sb-user-box">
     <div class="sb-cloud-status" id="cloud-status">—</div>
     <div class="sb-user-name" id="user-badge">—</div>
     <div class="sb-user-role" id="role-badge">—</div>
+    <button class="btn-tiny" id="btn-painel" style="width:100%;display:none;margin-bottom:6px;border-color:var(--gold);color:var(--gold-lt)" onclick="voltarPainel()">🛡️ Painel da plataforma</button>
     <button class="btn-tiny" style="width:100%" onclick="doLogout()">🚪 Sair</button>
   </div>
 </nav>
@@ -1476,83 +1565,6 @@ table [style*="IBM Plex"]{font-family:'Inter',sans-serif!important}
 <!-- ╔══════════════════════════════════════╗
      ║  DASHBOARD                            ║
      ╚══════════════════════════════════════╝ -->
-<div id="tab-admin" class="tab-section">
-  <div class="page-hdr">
-    <div>
-      <div class="page-title">Administração da plataforma</div>
-      <div class="page-desc">Escolas, empresas e usuários. Visível só para o administrador da plataforma.</div>
-    </div>
-    <button class="btn btn-gold" onclick="admNovaEscola()">＋ Nova escola</button>
-  </div>
-  <div class="content">
-    <div class="adm-msg" id="adm-msg" style="display:none"></div>
-
-    <div class="card">
-      <div class="card-hdr"><div class="card-title">Escolas</div></div>
-      <div class="card-body" style="padding:0">
-        <table class="zebra">
-          <thead><tr><th style="text-align:left;padding:10px 14px">Escola</th><th style="text-align:left">Empresas do grupo</th><th>Usuários</th><th>Situação</th><th></th></tr></thead>
-          <tbody id="adm-escolas"><tr><td colspan="5" style="padding:16px">Carregando…</td></tr></tbody>
-        </table>
-      </div>
-    </div>
-
-    <div class="card" id="adm-escola-card" style="display:none">
-      <div class="card-hdr"><div class="card-title" id="adm-escola-titulo">Escola</div></div>
-      <div class="card-body">
-        <div class="form-row">
-          <div class="form-group span2"><label>Nome da escola</label><input id="adm-e-nome" maxlength="120"></div>
-          <div class="form-group"><label>Apelido (sem espaços)</label><input id="adm-e-slug" maxlength="60" placeholder="ex.: colegio-x"></div>
-          <div class="form-group"><label>Situação</label>
-            <select id="adm-e-ativo"><option value="1">Ativa</option><option value="0">Desativada (some do login)</option></select>
-          </div>
-        </div>
-        <div class="sub-hdr">Empresas do grupo</div>
-        <table style="margin-bottom:14px">
-          <thead><tr><th style="text-align:left;width:190px">Posição</th><th style="width:60px">Usar</th><th style="text-align:left">Nome na tela</th><th style="text-align:left;width:210px">CNPJ</th></tr></thead>
-          <tbody id="adm-e-empresas"></tbody>
-        </table>
-        <div class="sub-hdr">Saldos bancários</div>
-        <div class="form-row">
-          <div class="form-group"><label>Empresas com aplicação</label><input id="adm-e-aplic-emp" placeholder="separe por vírgula"></div>
-          <div class="form-group"><label>Aplicações</label><input id="adm-e-aplic" placeholder="ex.: CDB, POUPANÇA"></div>
-          <div class="form-group"><label>Contas correntes</label><input id="adm-e-cc" placeholder="separe por vírgula"></div>
-        </div>
-        <div style="display:flex;gap:10px;justify-content:flex-end">
-          <button class="btn btn-ghost" onclick="g('adm-escola-card').style.display='none'">Cancelar</button>
-          <button class="btn btn-primary" id="adm-e-salvar" onclick="admSalvarEscola()">Salvar escola</button>
-        </div>
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="card-hdr">
-        <div class="card-title">Usuários</div>
-        <select id="adm-u-escola" onchange="admRenderUsuarios()" style="width:auto;min-width:240px;padding:7px 10px"></select>
-      </div>
-      <div class="card-body" style="padding:0">
-        <table class="zebra">
-          <thead><tr><th style="text-align:left;padding:10px 14px">Nome</th><th style="text-align:left">E-mail</th><th style="text-align:left">Perfil</th><th>Último acesso</th><th></th></tr></thead>
-          <tbody id="adm-usuarios"></tbody>
-        </table>
-      </div>
-      <div class="card-body" style="border-top:1px solid var(--g200)">
-        <div class="sub-hdr" style="margin-top:-20px">Cadastrar pessoa nesta escola</div>
-        <div class="form-row">
-          <div class="form-group"><label>Nome</label><input id="adm-u-nome" maxlength="120"></div>
-          <div class="form-group"><label>E-mail (login)</label><input id="adm-u-email" type="email" maxlength="200"></div>
-          <div class="form-group"><label>Senha inicial (mín. 8)</label><input id="adm-u-senha" type="text" autocomplete="new-password" maxlength="72"></div>
-          <div class="form-group"><label>Perfil</label>
-            <select id="adm-u-papel"><option value="coordenacao">Coordenação</option><option value="funcionario" selected>Funcionário</option><option value="simulacao">Simulação (só leitura)</option></select>
-          </div>
-        </div>
-        <div style="font-size:12px;color:var(--g400);margin-bottom:12px">Se o e-mail já tiver login (por exemplo, em outra escola), a pessoa só ganha acesso a esta escola e a senha dela não muda.</div>
-        <div style="display:flex;justify-content:flex-end"><button class="btn btn-primary" id="adm-u-salvar" onclick="admCriarUsuario()">Cadastrar</button></div>
-      </div>
-    </div>
-  </div>
-</div>
-
 <div id="tab-dashboard" class="tab-section">
   <div class="page-hdr">
     <div>
@@ -1982,9 +1994,8 @@ function applyRoleGate(role){
   document.querySelectorAll('.nav-item').forEach(el=>{
     const tab = el.dataset.tab;
     el.style.display = (role!=='coordenacao' && role!==ROLE_SIMULACAO && TABS_SOMENTE_COORDENACAO.includes(tab)) ? 'none' : '';
-    if(tab==='admin') el.style.display = ehAdminPlataforma ? '' : 'none';
   });
-  const grpAdm = g('navgrp-plataforma'); if(grpAdm) grpAdm.style.display = ehAdminPlataforma ? '' : 'none';
+  const btnPainel = g('btn-painel'); if(btnPainel) btnPainel.style.display = ehAdminPlataforma ? '' : 'none';
   const migBtn = g('btn-migrar-nuvem');
   if(migBtn) migBtn.style.display = (role==='coordenacao') ? '' : 'none';
 }
@@ -2006,6 +2017,7 @@ async function doLogin(ev){
 
 async function doLogout(){
   if(!confirm('Sair do sistema?')) return;
+  try{ sessionStorage.removeItem('adm_escola_aberta'); }catch(e){}
   await sb.auth.signOut();
   location.reload();
 }
@@ -2017,10 +2029,13 @@ async function onAuthReady(session){
     const { data: profile } = await sb.from('profiles').select('role,nome').eq('id', currentUser.id).single();
     if(profile){ role = profile.role || role; nome = profile.nome || nome; }
   }catch(e){ console.warn('Não foi possível carregar o perfil:', e); }
+  ehAdminPlataforma = await verificarAdminPlataforma();
+  // O administrador da plataforma cai primeiro no painel; só entra numa escola
+  // quando clica em "Acessar página" (a escolha vale para esta aba do navegador).
+  if(ehAdminPlataforma && !escolaAbertaPeloAdmin()){ mostrarPainel(); return; }
   const esc = await escolherEscola();
   if(!esc) return; // sem escola: a tela de aviso já foi mostrada
-  currentRole = esc.papel || role; // o papel vale por escola
-  ehAdminPlataforma = await verificarAdminPlataforma();
+  currentRole = ehAdminPlataforma ? 'coordenacao' : (esc.papel || role); // o papel vale por escola
   if(emModoLeitura()) instalarModoLeitura();
   g('login-overlay').style.display = 'none';
   document.querySelector('.sidebar').style.display = '';
@@ -2039,6 +2054,12 @@ async function onAuthReady(session){
 
 /* ───────── Escolha da escola ───────── */
 async function carregarEscolasDoUsuario(){
+  if(ehAdminPlataforma){
+    const { data, error } = await sb.from('escolas').select('id,nome,slug,config,ativo');
+    if(error) throw error;
+    return (data||[]).map(e=>({ id:e.id, nome:e.nome, slug:e.slug, config:e.config||{}, papel:'coordenacao' }))
+      .sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR'));
+  }
   const { data, error } = await sb.from('membros')
     .select('escola_id,papel,escolas(id,nome,slug,config,ativo)')
     .eq('user_id', currentUser.id);
@@ -2083,10 +2104,10 @@ async function escolherEscola(){
     mostrarTelaEscola('Acesso', 'Esta conta ainda não está ligada a nenhuma escola. Fale com a Vital.');
     return null;
   }
-  let salvo = null; try{ salvo = localStorage.getItem('escola_selecionada'); }catch(e){}
+  let salvo = null; try{ salvo = ehAdminPlataforma ? escolaAbertaPeloAdmin() : localStorage.getItem('escola_selecionada'); }catch(e){}
   const esc = ESCOLAS_DO_USUARIO.find(e=>e.id===salvo)
            || (ESCOLAS_DO_USUARIO.length===1 ? ESCOLAS_DO_USUARIO[0] : await pedirEscola(ESCOLAS_DO_USUARIO));
-  try{ localStorage.setItem('escola_selecionada', esc.id); }catch(e){}
+  try{ if(ehAdminPlataforma) sessionStorage.setItem('adm_escola_aberta', esc.id); else localStorage.setItem('escola_selecionada', esc.id); }catch(e){}
   escolaAtual = esc;
   aplicarConfigEscola(esc);
   return esc;
@@ -2095,7 +2116,28 @@ async function escolherEscola(){
 function trocarEscola(id){
   if(!id || (escolaAtual && id===escolaAtual.id)) return;
   if(pendingCloudSaves > 0 && !confirm('Ainda há valores sendo salvos. Trocar de escola mesmo assim?')){ g('sb-escola-sel').value = escolaAtual.id; return; }
-  try{ localStorage.setItem('escola_selecionada', id); }catch(e){}
+  try{ if(ehAdminPlataforma) sessionStorage.setItem('adm_escola_aberta', id); else localStorage.setItem('escola_selecionada', id); }catch(e){}
+  location.reload();
+}
+/* ───────── Painel do administrador da plataforma ───────── */
+function escolaAbertaPeloAdmin(){ try{ return sessionStorage.getItem('adm_escola_aberta'); }catch(e){ return null; } }
+function mostrarPainel(){
+  g('login-overlay').style.display = 'none';
+  document.querySelector('.sidebar').style.display = 'none';
+  document.querySelector('.main').style.display = 'none';
+  g('painel-plataforma').style.display = '';
+  g('painel-user-email').textContent = currentUser.email;
+  document.title = 'Painel da plataforma — Vital';
+  renderAdmin();
+}
+// Abre a escola com acesso total (recarrega a página, para começar limpo)
+function acessarEscola(id){
+  try{ sessionStorage.setItem('adm_escola_aberta', id); }catch(e){}
+  location.reload();
+}
+function voltarPainel(){
+  if(pendingCloudSaves > 0 && !confirm('Ainda há valores sendo salvos. Voltar ao painel mesmo assim?')) return;
+  try{ sessionStorage.removeItem('adm_escola_aberta'); }catch(e){}
   location.reload();
 }
 function aplicarConfigEscola(esc){
@@ -2186,7 +2228,7 @@ async function renderAdmin(){
     ADM = await admChamar({ acao:'listar' });
   }catch(e){ admMsg(e.message, 'erro'); g('adm-escolas').innerHTML = ''; return; }
   admRenderEscolas();
-  const sel = g('adm-u-escola'); const atual = sel.value || (escolaAtual && escolaAtual.id);
+  const sel = g('adm-u-escola'); const atual = sel.value;
   sel.innerHTML = ADM.escolas.map(e=>`<option value="${e.id}">${escHtml(e.nome)}${e.ativo===false?' (desativada)':''}</option>`).join('');
   if(ADM.escolas.some(e=>e.id===atual)) sel.value = atual;
   admRenderUsuarios();
@@ -2200,7 +2242,8 @@ function admRenderEscolas(){
       <td>${emp}</td>
       <td style="text-align:center">${qtd(e.id)}</td>
       <td style="text-align:center"><span class="adm-tag ${e.ativo===false?'off':'on'}">${e.ativo===false?'Desativada':'Ativa'}</span></td>
-      <td class="adm-acoes"><button class="btn-tiny" onclick="admEditarEscola('${e.id}')">Editar</button>
+      <td class="adm-acoes"><button class="btn-tiny btn-acessar" onclick="acessarEscola('${e.id}')">Acessar página</button>
+        <button class="btn-tiny" onclick="admEditarEscola('${e.id}')">Editar</button>
         <button class="btn-tiny" onclick="g('adm-u-escola').value='${e.id}';admRenderUsuarios();g('adm-u-escola').scrollIntoView({block:'center'})">Usuários</button></td>
     </tr>`;
   }).join('') || '<tr><td colspan="5" style="padding:16px">Nenhuma escola.</td></tr>';
@@ -2244,17 +2287,15 @@ async function admSalvarEscola(){
   const cnpjs = {}; empresas.forEach(x=>{ const c = g('adm-e-cnpj-'+x.id).value.trim(); if(c) cnpjs[x.id] = c; });
   const lista = id => g(id).value.split(',').map(v=>v.trim()).filter(Boolean);
   const ativo = g('adm-e-ativo').value === '1';
-  if(!ativo && escolaAtual && admEscolaEditando===escolaAtual.id &&
-     !confirm('Você está desativando a escola que está aberta agora. Ninguém mais conseguirá entrar nela até reativar. Continuar?')) return;
+  if(!ativo && anterior && anterior.ativo!==false &&
+     !confirm('Ao desativar, ninguém da escola consegue mais entrar nela até reativar (você continua acessando pelo painel). Continuar?')) return;
   const btn = g('adm-e-salvar'); btn.disabled = true;
   try{
     await admChamar({ acao:'salvar_escola', id: admEscolaEditando || undefined, nome, slug: g('adm-e-slug').value, ativo,
       config:{ empresas_grupo: empresas, cnpjs, saldos:{ empresas_aplicacao: lista('adm-e-aplic-emp'), aplicacoes: lista('adm-e-aplic'), empresas_conta: lista('adm-e-cc') } } });
     g('adm-escola-card').style.display = 'none';
-    const aberta = escolaAtual && admEscolaEditando === escolaAtual.id;
     await renderAdmin();
-    admMsg(admEscolaEditando ? ('Escola salva.' + (aberta ? ' Recarregue a página (F5) para ver as mudanças nesta escola.' : ''))
-                             : 'Escola criada. Você já entrou nela como coordenação; cadastre as pessoas abaixo.');
+    admMsg(admEscolaEditando ? 'Escola salva.' : 'Escola criada. Cadastre as pessoas abaixo ou clique em "Acessar página" para entrar nela.');
     if(!admEscolaEditando){ const nova = ADM.escolas.find(e=>e.nome===nome); if(nova){ g('adm-u-escola').value = nova.id; admRenderUsuarios(); } }
   }catch(e){ admMsg(e.message, 'erro'); }
   finally{ btn.disabled = false; }
@@ -6988,7 +7029,7 @@ async function bootApp(){
     g('login-overlay').style.display = 'flex';
   }
   sb.auth.onAuthStateChange((event, session)=>{
-    if(event === 'SIGNED_OUT'){ location.reload(); }
+    if(event === 'SIGNED_OUT'){ try{ sessionStorage.removeItem('adm_escola_aberta'); }catch(e){} location.reload(); }
   });
 })();
 </script>
