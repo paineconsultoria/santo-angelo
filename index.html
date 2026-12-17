@@ -341,6 +341,17 @@ th.sortable:not(.asc):not(.desc) .sort-arrow::after{content:'⇅';}
 .escola-pick small{display:block;font-weight:500;color:var(--g400);font-size:11.5px;margin-top:2px;}
 .sb-escola-sel{margin-top:10px;width:100%;padding:6px 8px;border-radius:7px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.08);color:#fff;font-size:12px;font-family:inherit;}
 .sb-escola-sel option{color:#111;}
+.adm-msg{padding:12px 16px;border-radius:9px;margin-bottom:16px;font-size:13px;font-weight:500;}
+.adm-msg.ok{background:#e8f6ee;color:#1d6b3f;border:1px solid #b9e2c9;}
+.adm-msg.erro{background:var(--red-lt);color:var(--red);border:1px solid #f1c1c1;}
+#tab-admin td{padding:8px 10px;vertical-align:middle;}
+#tab-admin .adm-acoes{white-space:nowrap;text-align:right;}
+#tab-admin .adm-acoes button{margin-left:6px;}
+#tab-admin .btn-tiny{flex:none;background:#fff;color:var(--navy);border:1px solid var(--g200);padding:6px 11px;}
+#tab-admin .btn-tiny:hover{border-color:var(--gold);background:#fffaf0;}
+#tab-admin .adm-tag{display:inline-block;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:700;}
+#tab-admin .adm-tag.on{background:#e8f6ee;color:#1d6b3f;}
+#tab-admin .adm-tag.off{background:var(--g100);color:var(--g400);}
 .login-label{display:block;font-size:11px;font-weight:700;color:var(--g600);margin:14px 0 6px;text-transform:uppercase;letter-spacing:.4px;}
 .login-input{width:100%;padding:11px 13px;border:1px solid var(--g200);border-radius:7px;font-size:14px;font-family:'Inter',sans-serif;}
 .login-input:focus{outline:none;border-color:var(--gold);box-shadow:0 0 0 3px rgba(229,164,56,.2);}
@@ -502,6 +513,16 @@ table [style*="IBM Plex"]{font-family:'Inter',sans-serif!important}
       <div class="nav-group-items" id="items-planejamento">
         <div class="nav-item" data-tab="sim2027" onclick="goTab('sim2027',this)">
           <span class="nav-icon">🔮</span><span>Simulação 2027</span>
+        </div>
+      </div>
+    </div>
+    <div class="nav-group" id="navgrp-plataforma" style="display:none">
+      <div class="nav-group-label" onclick="toggleNavGroup('plataforma')">
+        <span>Plataforma</span><span class="nav-group-chevron" id="chev-plataforma">▾</span>
+      </div>
+      <div class="nav-group-items" id="items-plataforma">
+        <div class="nav-item" data-tab="admin" onclick="goTab('admin',this)" style="display:none">
+          <span class="nav-icon">🛡️</span><span>Administração</span>
         </div>
       </div>
     </div>
@@ -1455,6 +1476,83 @@ table [style*="IBM Plex"]{font-family:'Inter',sans-serif!important}
 <!-- ╔══════════════════════════════════════╗
      ║  DASHBOARD                            ║
      ╚══════════════════════════════════════╝ -->
+<div id="tab-admin" class="tab-section">
+  <div class="page-hdr">
+    <div>
+      <div class="page-title">Administração da plataforma</div>
+      <div class="page-desc">Escolas, empresas e usuários. Visível só para o administrador da plataforma.</div>
+    </div>
+    <button class="btn btn-gold" onclick="admNovaEscola()">＋ Nova escola</button>
+  </div>
+  <div class="content">
+    <div class="adm-msg" id="adm-msg" style="display:none"></div>
+
+    <div class="card">
+      <div class="card-hdr"><div class="card-title">Escolas</div></div>
+      <div class="card-body" style="padding:0">
+        <table class="zebra">
+          <thead><tr><th style="text-align:left;padding:10px 14px">Escola</th><th style="text-align:left">Empresas do grupo</th><th>Usuários</th><th>Situação</th><th></th></tr></thead>
+          <tbody id="adm-escolas"><tr><td colspan="5" style="padding:16px">Carregando…</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card" id="adm-escola-card" style="display:none">
+      <div class="card-hdr"><div class="card-title" id="adm-escola-titulo">Escola</div></div>
+      <div class="card-body">
+        <div class="form-row">
+          <div class="form-group span2"><label>Nome da escola</label><input id="adm-e-nome" maxlength="120"></div>
+          <div class="form-group"><label>Apelido (sem espaços)</label><input id="adm-e-slug" maxlength="60" placeholder="ex.: colegio-x"></div>
+          <div class="form-group"><label>Situação</label>
+            <select id="adm-e-ativo"><option value="1">Ativa</option><option value="0">Desativada (some do login)</option></select>
+          </div>
+        </div>
+        <div class="sub-hdr">Empresas do grupo</div>
+        <table style="margin-bottom:14px">
+          <thead><tr><th style="text-align:left;width:190px">Posição</th><th style="width:60px">Usar</th><th style="text-align:left">Nome na tela</th><th style="text-align:left;width:210px">CNPJ</th></tr></thead>
+          <tbody id="adm-e-empresas"></tbody>
+        </table>
+        <div class="sub-hdr">Saldos bancários</div>
+        <div class="form-row">
+          <div class="form-group"><label>Empresas com aplicação</label><input id="adm-e-aplic-emp" placeholder="separe por vírgula"></div>
+          <div class="form-group"><label>Aplicações</label><input id="adm-e-aplic" placeholder="ex.: CDB, POUPANÇA"></div>
+          <div class="form-group"><label>Contas correntes</label><input id="adm-e-cc" placeholder="separe por vírgula"></div>
+        </div>
+        <div style="display:flex;gap:10px;justify-content:flex-end">
+          <button class="btn btn-ghost" onclick="g('adm-escola-card').style.display='none'">Cancelar</button>
+          <button class="btn btn-primary" id="adm-e-salvar" onclick="admSalvarEscola()">Salvar escola</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-hdr">
+        <div class="card-title">Usuários</div>
+        <select id="adm-u-escola" onchange="admRenderUsuarios()" style="width:auto;min-width:240px;padding:7px 10px"></select>
+      </div>
+      <div class="card-body" style="padding:0">
+        <table class="zebra">
+          <thead><tr><th style="text-align:left;padding:10px 14px">Nome</th><th style="text-align:left">E-mail</th><th style="text-align:left">Perfil</th><th>Último acesso</th><th></th></tr></thead>
+          <tbody id="adm-usuarios"></tbody>
+        </table>
+      </div>
+      <div class="card-body" style="border-top:1px solid var(--g200)">
+        <div class="sub-hdr" style="margin-top:-20px">Cadastrar pessoa nesta escola</div>
+        <div class="form-row">
+          <div class="form-group"><label>Nome</label><input id="adm-u-nome" maxlength="120"></div>
+          <div class="form-group"><label>E-mail (login)</label><input id="adm-u-email" type="email" maxlength="200"></div>
+          <div class="form-group"><label>Senha inicial (mín. 8)</label><input id="adm-u-senha" type="text" autocomplete="new-password" maxlength="72"></div>
+          <div class="form-group"><label>Perfil</label>
+            <select id="adm-u-papel"><option value="coordenacao">Coordenação</option><option value="funcionario" selected>Funcionário</option><option value="simulacao">Simulação (só leitura)</option></select>
+          </div>
+        </div>
+        <div style="font-size:12px;color:var(--g400);margin-bottom:12px">Se o e-mail já tiver login (por exemplo, em outra escola), a pessoa só ganha acesso a esta escola e a senha dela não muda.</div>
+        <div style="display:flex;justify-content:flex-end"><button class="btn btn-primary" id="adm-u-salvar" onclick="admCriarUsuario()">Cadastrar</button></div>
+      </div>
+    </div>
+  </div>
+</div>
+
 <div id="tab-dashboard" class="tab-section">
   <div class="page-hdr">
     <div>
@@ -1884,7 +1982,9 @@ function applyRoleGate(role){
   document.querySelectorAll('.nav-item').forEach(el=>{
     const tab = el.dataset.tab;
     el.style.display = (role!=='coordenacao' && role!==ROLE_SIMULACAO && TABS_SOMENTE_COORDENACAO.includes(tab)) ? 'none' : '';
+    if(tab==='admin') el.style.display = ehAdminPlataforma ? '' : 'none';
   });
+  const grpAdm = g('navgrp-plataforma'); if(grpAdm) grpAdm.style.display = ehAdminPlataforma ? '' : 'none';
   const migBtn = g('btn-migrar-nuvem');
   if(migBtn) migBtn.style.display = (role==='coordenacao') ? '' : 'none';
 }
@@ -1920,6 +2020,7 @@ async function onAuthReady(session){
   const esc = await escolherEscola();
   if(!esc) return; // sem escola: a tela de aviso já foi mostrada
   currentRole = esc.papel || role; // o papel vale por escola
+  ehAdminPlataforma = await verificarAdminPlataforma();
   if(emModoLeitura()) instalarModoLeitura();
   g('login-overlay').style.display = 'none';
   document.querySelector('.sidebar').style.display = '';
@@ -2037,6 +2138,180 @@ function aplicarConfigEscola(esc){
   if(!usaSementesSantoAngelo()){
     document.querySelectorAll('[onclick="recarregarDadosPlanilhas()"]').forEach(b=>b.style.display='none');
   }
+}
+
+/* ═══════════════════════════════════════════════════════
+   ADMINISTRAÇÃO DA PLATAFORMA (usuário master)
+   Tudo que cria login, troca senha ou mexe em escolas passa pela função
+   "admin-plataforma" do Supabase, que confere no servidor se quem chama está
+   na tabela plataforma_admins. Esconder a aba aqui é só conveniência.
+═══════════════════════════════════════════════════════ */
+let ehAdminPlataforma = false;
+let ADM = { escolas:[], membros:[], usuarios:[], eu:null };
+let admEscolaEditando = null; // id da escola no formulário (null = nova)
+const ADM_PAPEIS = { coordenacao:'Coordenação', funcionario:'Funcionário', simulacao:'Simulação (só leitura)' };
+const ADM_POSICOES = [
+  { id:'sociedade', rotulo:'Escola (obrigatória)', dica:'empresa do Custo por Turma' },
+  { id:'cantina',   rotulo:'Empresa 2', dica:'posição interna "cantina"' },
+  { id:'tms',       rotulo:'Empresa 3', dica:'posição interna "tms"' },
+  { id:'ts',        rotulo:'Empresa 4', dica:'posição interna "ts"' },
+];
+async function verificarAdminPlataforma(){
+  try{
+    const { data, error } = await sb.from('plataforma_admins').select('user_id').eq('user_id', currentUser.id).maybeSingle();
+    return !error && !!data;
+  }catch(e){ return false; }
+}
+async function admChamar(corpo){
+  const { data, error } = await _sbBase.functions.invoke('admin-plataforma', { body: corpo });
+  if(error){
+    let msg = error.message || 'Falha ao falar com o servidor.';
+    try{ const j = await error.context.json(); if(j && j.erro) msg = j.erro; }catch(e){}
+    if(/Failed to send|FunctionsFetchError|404/.test(msg)) msg = 'A função admin-plataforma não foi encontrada no Supabase. Publique-a antes de usar esta página.';
+    throw new Error(msg);
+  }
+  if(data && data.erro) throw new Error(data.erro);
+  return data;
+}
+function admMsg(texto, tipo){
+  const el = g('adm-msg'); if(!el) return;
+  if(!texto){ el.style.display='none'; return; }
+  el.className = 'adm-msg ' + (tipo||'ok'); el.textContent = texto; el.style.display = '';
+  el.scrollIntoView({ block:'nearest' });
+}
+async function renderAdmin(){
+  if(!ehAdminPlataforma) return;
+  admMsg('');
+  try{
+    ADM = await admChamar({ acao:'listar' });
+  }catch(e){ admMsg(e.message, 'erro'); g('adm-escolas').innerHTML = ''; return; }
+  admRenderEscolas();
+  const sel = g('adm-u-escola'); const atual = sel.value || (escolaAtual && escolaAtual.id);
+  sel.innerHTML = ADM.escolas.map(e=>`<option value="${e.id}">${escHtml(e.nome)}${e.ativo===false?' (desativada)':''}</option>`).join('');
+  if(ADM.escolas.some(e=>e.id===atual)) sel.value = atual;
+  admRenderUsuarios();
+}
+function admRenderEscolas(){
+  const qtd = id => ADM.membros.filter(m=>m.escola_id===id).length;
+  g('adm-escolas').innerHTML = ADM.escolas.map(e=>{
+    const emp = ((e.config||{}).empresas_grupo||[]).map(x=>escHtml(x.nome)).join(' · ') || '—';
+    return `<tr>
+      <td style="padding:10px 14px"><strong>${escHtml(e.nome)}</strong><div style="font-size:11px;color:var(--g400)">${escHtml(e.slug||'')}</div></td>
+      <td>${emp}</td>
+      <td style="text-align:center">${qtd(e.id)}</td>
+      <td style="text-align:center"><span class="adm-tag ${e.ativo===false?'off':'on'}">${e.ativo===false?'Desativada':'Ativa'}</span></td>
+      <td class="adm-acoes"><button class="btn-tiny" onclick="admEditarEscola('${e.id}')">Editar</button>
+        <button class="btn-tiny" onclick="g('adm-u-escola').value='${e.id}';admRenderUsuarios();g('adm-u-escola').scrollIntoView({block:'center'})">Usuários</button></td>
+    </tr>`;
+  }).join('') || '<tr><td colspan="5" style="padding:16px">Nenhuma escola.</td></tr>';
+}
+function admPreencherFormEscola(e){
+  const cfg = (e && e.config) || {};
+  const emp = cfg.empresas_grupo || [{ id:'sociedade', nome:'' }];
+  const cnpjs = cfg.cnpjs || {};
+  g('adm-escola-titulo').textContent = e ? 'Editar escola — ' + e.nome : 'Nova escola';
+  g('adm-e-nome').value = e ? e.nome : '';
+  g('adm-e-slug').value = e ? (e.slug||'') : '';
+  g('adm-e-ativo').value = (e && e.ativo===false) ? '0' : '1';
+  g('adm-e-empresas').innerHTML = ADM_POSICOES.map(p=>{
+    const x = emp.find(y=>y.id===p.id);
+    const obrig = p.id==='sociedade';
+    return `<tr>
+      <td><strong>${p.rotulo}</strong><div style="font-size:11px;color:var(--g400)">${p.dica}</div></td>
+      <td style="text-align:center"><input type="checkbox" id="adm-e-usar-${p.id}" style="width:auto" ${x||obrig?'checked':''} ${obrig?'disabled':''}></td>
+      <td><input id="adm-e-nome-${p.id}" maxlength="60" value="${escHtml(x?x.nome:'')}"></td>
+      <td><input id="adm-e-cnpj-${p.id}" maxlength="20" placeholder="00.000.000/0000-00" value="${escHtml(cnpjs[p.id]||'')}"></td>
+    </tr>`;
+  }).join('');
+  const sd = cfg.saldos || {};
+  g('adm-e-aplic-emp').value = (sd.empresas_aplicacao||[]).join(', ');
+  g('adm-e-aplic').value     = (sd.aplicacoes||[]).join(', ');
+  g('adm-e-cc').value        = (sd.empresas_conta||[]).join(', ');
+  g('adm-escola-card').style.display = '';
+  g('adm-escola-card').scrollIntoView({ block:'start' });
+}
+function admNovaEscola(){ admEscolaEditando = null; admPreencherFormEscola(null); }
+function admEditarEscola(id){ admEscolaEditando = id; admPreencherFormEscola(ADM.escolas.find(e=>e.id===id)); }
+async function admSalvarEscola(){
+  const nome = g('adm-e-nome').value.trim();
+  if(!nome){ admMsg('Informe o nome da escola.', 'erro'); return; }
+  const anterior = admEscolaEditando ? ADM.escolas.find(e=>e.id===admEscolaEditando) : null;
+  // mantém a ordem das empresas já cadastradas e acrescenta as novas no fim
+  const ordem = ((anterior && anterior.config && anterior.config.empresas_grupo) || []).map(x=>x.id);
+  ADM_POSICOES.forEach(p=>{ if(!ordem.includes(p.id)) ordem.push(p.id); });
+  const empresas = ordem.filter(id=> id==='sociedade' || g('adm-e-usar-'+id).checked)
+    .map(id=>({ id, nome: g('adm-e-nome-'+id).value.trim() || (id==='sociedade' ? nome : id) }));
+  const cnpjs = {}; empresas.forEach(x=>{ const c = g('adm-e-cnpj-'+x.id).value.trim(); if(c) cnpjs[x.id] = c; });
+  const lista = id => g(id).value.split(',').map(v=>v.trim()).filter(Boolean);
+  const ativo = g('adm-e-ativo').value === '1';
+  if(!ativo && escolaAtual && admEscolaEditando===escolaAtual.id &&
+     !confirm('Você está desativando a escola que está aberta agora. Ninguém mais conseguirá entrar nela até reativar. Continuar?')) return;
+  const btn = g('adm-e-salvar'); btn.disabled = true;
+  try{
+    await admChamar({ acao:'salvar_escola', id: admEscolaEditando || undefined, nome, slug: g('adm-e-slug').value, ativo,
+      config:{ empresas_grupo: empresas, cnpjs, saldos:{ empresas_aplicacao: lista('adm-e-aplic-emp'), aplicacoes: lista('adm-e-aplic'), empresas_conta: lista('adm-e-cc') } } });
+    g('adm-escola-card').style.display = 'none';
+    const aberta = escolaAtual && admEscolaEditando === escolaAtual.id;
+    await renderAdmin();
+    admMsg(admEscolaEditando ? ('Escola salva.' + (aberta ? ' Recarregue a página (F5) para ver as mudanças nesta escola.' : ''))
+                             : 'Escola criada. Você já entrou nela como coordenação; cadastre as pessoas abaixo.');
+    if(!admEscolaEditando){ const nova = ADM.escolas.find(e=>e.nome===nome); if(nova){ g('adm-u-escola').value = nova.id; admRenderUsuarios(); } }
+  }catch(e){ admMsg(e.message, 'erro'); }
+  finally{ btn.disabled = false; }
+}
+function admRenderUsuarios(){
+  const escId = g('adm-u-escola').value;
+  const porId = {}; (ADM.usuarios||[]).forEach(u=>porId[u.id]=u);
+  const linhas = ADM.membros.filter(m=>m.escola_id===escId)
+    .map(m=>({ ...m, u: porId[m.user_id] || { email:'(login removido)', nome:'' } }))
+    .sort((a,b)=>(a.u.nome||a.u.email||'').localeCompare(b.u.nome||b.u.email||'','pt-BR'));
+  g('adm-usuarios').innerHTML = linhas.map(m=>{
+    const eu = m.user_id === ADM.eu;
+    const opts = Object.entries(ADM_PAPEIS).map(([k,v])=>`<option value="${k}" ${m.papel===k?'selected':''}>${v}</option>`).join('');
+    const acesso = m.u.ultimo_acesso ? new Date(m.u.ultimo_acesso).toLocaleDateString('pt-BR') : '—';
+    return `<tr>
+      <td style="padding:10px 14px">${escHtml(m.u.nome||'—')}${eu?' <span class="adm-tag on">você</span>':''}</td>
+      <td>${escHtml(m.u.email||'')}</td>
+      <td><select style="padding:6px 8px;width:auto" ${eu?'disabled':''} onchange="admAlterarPapel('${m.user_id}','${escId}',this)">${opts}</select></td>
+      <td style="text-align:center">${acesso}</td>
+      <td class="adm-acoes"><button class="btn-tiny" onclick="admRedefinirSenha('${m.user_id}')">Nova senha</button>
+        ${eu?'':`<button class="btn-tiny" onclick="admRemoverAcesso('${m.user_id}','${escId}')">Remover</button>`}</td>
+    </tr>`;
+  }).join('') || '<tr><td colspan="5" style="padding:16px">Ninguém cadastrado nesta escola.</td></tr>';
+}
+async function admCriarUsuario(){
+  const escId = g('adm-u-escola').value;
+  const corpo = { acao:'criar_usuario', escola_id: escId, nome: g('adm-u-nome').value.trim(), email: g('adm-u-email').value.trim(), senha: g('adm-u-senha').value, papel: g('adm-u-papel').value };
+  if(!escId){ admMsg('Escolha a escola.', 'erro'); return; }
+  const btn = g('adm-u-salvar'); btn.disabled = true;
+  try{
+    const r = await admChamar(corpo);
+    ['adm-u-nome','adm-u-email','adm-u-senha'].forEach(id=>g(id).value='');
+    await renderAdmin(); g('adm-u-escola').value = escId; admRenderUsuarios();
+    admMsg(r.ja_existia ? 'Esse e-mail já tinha login: a pessoa ganhou acesso a esta escola, com a mesma senha de antes.'
+                        : 'Pessoa cadastrada. Passe para ela o e-mail e a senha inicial.');
+  }catch(e){ admMsg(e.message, 'erro'); }
+  finally{ btn.disabled = false; }
+}
+async function admAlterarPapel(userId, escId, sel){
+  try{ await admChamar({ acao:'alterar_papel', user_id:userId, escola_id:escId, papel:sel.value });
+       const m = ADM.membros.find(x=>x.user_id===userId && x.escola_id===escId); if(m) m.papel = sel.value;
+       admMsg('Perfil alterado. Vale a partir do próximo login da pessoa.'); }
+  catch(e){ admMsg(e.message, 'erro'); admRenderUsuarios(); }
+}
+async function admRemoverAcesso(userId, escId){
+  const u = (ADM.usuarios||[]).find(x=>x.id===userId) || {};
+  const esc = ADM.escolas.find(e=>e.id===escId) || {};
+  if(!confirm(`Remover o acesso de ${u.nome||u.email} à escola ${esc.nome}? O login continua existindo para outras escolas.`)) return;
+  try{ await admChamar({ acao:'remover_acesso', user_id:userId, escola_id:escId }); await renderAdmin(); g('adm-u-escola').value = escId; admRenderUsuarios(); admMsg('Acesso removido.'); }
+  catch(e){ admMsg(e.message, 'erro'); }
+}
+async function admRedefinirSenha(userId){
+  const u = (ADM.usuarios||[]).find(x=>x.id===userId) || {};
+  const senha = prompt(`Nova senha para ${u.nome||u.email} (mínimo 8 caracteres):`);
+  if(senha===null) return;
+  try{ await admChamar({ acao:'redefinir_senha', user_id:userId, senha }); admMsg('Senha alterada. Passe a nova senha para a pessoa.'); }
+  catch(e){ admMsg(e.message, 'erro'); }
 }
 
 async function cloudLoadAll(){
@@ -5387,6 +5662,7 @@ const TAB_TO_NAVGROUP = {
   custo:'analise', despesas:'analise', resultado:'analise', historico:'analise', saldos:'analise',
   grupo:'grupo', dashboard:'grupo',
   sim2027:'planejamento',
+  admin:'plataforma',
 };
 
 function toggleNavGroup(nome){
@@ -5404,6 +5680,7 @@ function abrirNavGroupDoTab(tab){
 const TABS_COM_COMPETENCIA = ['funcionarios','grade','turmas','rateiofunc','custo','despesas','resultado','historico','saldos'];
 
 function goTab(tab,el){
+  if(tab==='admin' && !ehAdminPlataforma) return;
   if(currentRole!=='coordenacao' && currentRole!==ROLE_SIMULACAO && TABS_SOMENTE_COORDENACAO.includes(tab)) return;
   document.querySelectorAll('.tab-section').forEach(x=>x.classList.remove('active'));
   document.querySelectorAll('.nav-item').forEach(x=>x.classList.remove('active'));
@@ -5424,6 +5701,7 @@ function goTab(tab,el){
   if(tab==='grupo')        renderResultadoGrupo();
   if(tab==='dashboard')    renderDashboard();
   if(tab==='sim2027')      renderSimulacao();
+  if(tab==='admin')        renderAdmin();
 }
 
 /* ═══════════════════════════════════════════════════════
