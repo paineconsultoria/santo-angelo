@@ -335,6 +335,12 @@ th.sortable:not(.asc):not(.desc) .sort-arrow::after{content:'⇅';}
 .login-box{background:var(--white);border-radius:14px;padding:40px 36px 34px;width:100%;max-width:360px;box-shadow:0 20px 60px rgba(0,0,0,.35);border-top:4px solid var(--gold);}
 .login-logo{font-family:'Manrope',sans-serif;font-size:24px;font-weight:800;color:var(--navy);text-align:center;}
 .login-sub{font-size:12px;color:var(--g400);text-align:center;margin-bottom:26px;}
+.login-logo-img{display:block;max-width:190px;max-height:84px;margin:0 auto 12px;}
+.escola-pick{display:block;width:100%;text-align:left;padding:12px 14px;margin-bottom:8px;border:1px solid var(--g200);border-radius:9px;background:#fff;font-size:14px;font-weight:600;color:var(--navy);cursor:pointer;font-family:inherit;}
+.escola-pick:hover{border-color:var(--gold);background:#fffaf0;}
+.escola-pick small{display:block;font-weight:500;color:var(--g400);font-size:11.5px;margin-top:2px;}
+.sb-escola-sel{margin-top:10px;width:100%;padding:6px 8px;border-radius:7px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.08);color:#fff;font-size:12px;font-family:inherit;}
+.sb-escola-sel option{color:#111;}
 .login-label{display:block;font-size:11px;font-weight:700;color:var(--g600);margin:14px 0 6px;text-transform:uppercase;letter-spacing:.4px;}
 .login-input{width:100%;padding:11px 13px;border:1px solid var(--g200);border-radius:7px;font-size:14px;font-family:'Inter',sans-serif;}
 .login-input:focus{outline:none;border-color:var(--gold);box-shadow:0 0 0 3px rgba(229,164,56,.2);}
@@ -400,10 +406,12 @@ table [style*="IBM Plex"]{font-family:'Inter',sans-serif!important}
 
 <!-- ═══════════════ LOGIN ═══════════════ -->
 <div id="login-overlay" class="login-overlay">
-  <form class="login-box" onsubmit="doLogin(event)">
-    <div style="font-size:11px;font-weight:700;color:var(--gold-dk);text-align:center;letter-spacing:1.2px;text-transform:uppercase;margin-bottom:6px">Colégio Santo Ângelo</div>
-    <div class="login-logo">Custo por Turma</div>
-    <div class="login-sub">Gestão Pedagógica · Mensal</div>
+  <form class="login-box" id="login-form" onsubmit="doLogin(event)">
+    <!-- Logo da Vital: coloque o arquivo vital-logo.png na mesma pasta do index.html.
+         Enquanto o arquivo não existir, aparece o nome em texto. -->
+    <img src="vital-logo.png" alt="Vital" class="login-logo-img" onerror="this.style.display='none';document.getElementById('login-logo-txt').style.display='block'">
+    <div id="login-logo-txt" class="login-logo" style="display:none">Vital</div>
+    <div class="login-sub">Gestão financeira e pedagógica escolar</div>
     <label class="login-label">E-mail</label>
     <input type="email" id="login-email" class="login-input" autocomplete="username" required>
     <label class="login-label">Senha</label>
@@ -411,14 +419,23 @@ table [style*="IBM Plex"]{font-family:'Inter',sans-serif!important}
     <div class="login-error" id="login-error"></div>
     <button type="submit" class="login-btn" id="login-btn">Entrar</button>
   </form>
+  <!-- Escolha de escola (para quem tem acesso a mais de uma) e avisos de acesso -->
+  <div class="login-box" id="escola-picker" style="display:none">
+    <img src="vital-logo.png" alt="Vital" class="login-logo-img" onerror="this.style.display='none'">
+    <div class="login-sub" id="escola-picker-titulo" style="margin-bottom:16px">Escolha a escola</div>
+    <div id="escola-picker-lista"></div>
+    <div class="login-error" id="escola-picker-erro"></div>
+    <button type="button" class="login-btn" style="background:var(--g200);color:var(--navy);margin-top:6px" onclick="sb.auth.signOut()">Sair</button>
+  </div>
 </div>
 
 <!-- ═══════════════ SIDEBAR ═══════════════ -->
 <nav class="sidebar" style="display:none">
   <div class="sb-header">
-    <div style="font-size:9.5px;font-weight:700;color:var(--gold-lt);letter-spacing:1.1px;text-transform:uppercase;margin-bottom:4px;opacity:.85">Colégio Santo Ângelo</div>
+    <div id="sb-escola-nome" style="font-size:9.5px;font-weight:700;color:var(--gold-lt);letter-spacing:1.1px;text-transform:uppercase;margin-bottom:4px;opacity:.85"></div>
     <div class="sb-logo">Custo por Turma</div>
     <div class="sb-sub">Gestão Pedagógica · Mensal</div>
+    <select id="sb-escola-sel" class="sb-escola-sel" style="display:none" title="Trocar de escola" onchange="trocarEscola(this.value)"></select>
   </div>
   <div class="sb-nav">
     <div class="nav-group" id="navgrp-cadastros">
@@ -1741,6 +1758,45 @@ let editFId=null, editTId=null;
 const SUPABASE_URL = 'https://bbjqvhsjktframsakuln.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_h-v8yFRs8mgtnydrXMmniw_3ckD1jxO';
 const _sbBase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+/* ═══════════════════════════════════════════════════════
+   MULTIESCOLA
+   Todas as escolas usam o mesmo link, o mesmo código e o mesmo banco.
+   - Cada linha das tabelas de dados tem a coluna escola_id.
+   - TODA consulta e gravação nessas tabelas passa por _comEscola (dentro do "sb"
+     abaixo), que filtra e preenche a escola aberta. Nenhuma função do sistema
+     precisa lembrar disso.
+   - No banco, a regra de segurança (RLS) só entrega ao usuário as escolas
+     cadastradas para ele na tabela "membros". O filtro daqui é a segunda trava.
+   - O que é próprio de cada escola (empresas do grupo, nomes, contas bancárias,
+     uso dos dados iniciais do Santo Ângelo) vem de escolas.config.
+═══════════════════════════════════════════════════════ */
+const TABELAS_POR_ESCOLA = ['meses','saldo_bancario','resultado_mensal','resultado_despesa_conta','resultado_rateio_config','plano_contas_custom'];
+const SLOTS_EMPRESA = ['sociedade','cantina','tms','ts']; // posições internas fixas; "sociedade" = a escola (Custo por Turma)
+let escolaAtual = null;          // {id, nome, slug, config, papel}
+let ESCOLAS_DO_USUARIO = [];
+function _semEscola(){
+  const res = { data:null, error:{ message:'Nenhuma escola selecionada.' } };
+  const p = new Proxy(function(){}, { get:(_,k)=> k==='then' ? (ok)=>ok(res) : ()=>p, apply:()=>p });
+  return p;
+}
+function _comEscola(q){
+  const id = escolaAtual && escolaAtual.id;
+  const comId = rows => Array.isArray(rows) ? rows.map(r=>({...r, escola_id:id})) : {...rows, escola_id:id};
+  return new Proxy(q, { get(qt, qk){
+    if(!id && ['select','insert','update','upsert','delete'].includes(qk)) return _semEscola; // falha fechada
+    if(qk==='select') return (...a)=>qt.select(...a).eq('escola_id', id);
+    if(qk==='delete') return (...a)=>qt.delete(...a).eq('escola_id', id);
+    if(qk==='update') return (vals, opts)=>qt.update({...vals, escola_id:id}, opts).eq('escola_id', id);
+    if(qk==='insert') return (rows, opts)=>qt.insert(comId(rows), opts);
+    if(qk==='upsert') return (rows, opts={})=>qt.upsert(comId(rows), {...opts, onConflict: opts.onConflict ? 'escola_id,'+opts.onConflict : 'escola_id'});
+    const v = qt[qk]; return typeof v === 'function' ? v.bind(qt) : v;
+  }});
+}
+// Chave do armazenamento local do navegador, separada por escola
+function chaveLocal(base){ return escolaAtual ? base + ':' + escolaAtual.id : base; }
+// Dados iniciais (planilhas de 2026, saldos históricos) só existem para o Santo Ângelo
+function usaSementesSantoAngelo(){ return !!(escolaAtual && escolaAtual.config && escolaAtual.config.sementes_santo_angelo); }
 // Perfil "simulacao": qualquer gravação no banco é bloqueada aqui (segunda trava; a primeira é a RLS do Supabase).
 function _gravacaoBloqueada(){
   const res = { data:null, error:{ message:'Modo leitura: gravação bloqueada.' } };
@@ -1749,7 +1805,8 @@ function _gravacaoBloqueada(){
 }
 const sb = new Proxy(_sbBase, { get(t, k){
   if(k === 'from') return (tabela)=>{
-    const q = t.from(tabela);
+    let q = t.from(tabela);
+    if(TABELAS_POR_ESCOLA.includes(tabela)) q = _comEscola(q);
     if(typeof currentRole === 'undefined' || currentRole !== 'simulacao') return q;
     return new Proxy(q, { get(qt, qk){
       if(['insert','update','upsert','delete'].includes(qk)) return _gravacaoBloqueada;
@@ -1860,7 +1917,9 @@ async function onAuthReady(session){
     const { data: profile } = await sb.from('profiles').select('role,nome').eq('id', currentUser.id).single();
     if(profile){ role = profile.role || role; nome = profile.nome || nome; }
   }catch(e){ console.warn('Não foi possível carregar o perfil:', e); }
-  currentRole = role;
+  const esc = await escolherEscola();
+  if(!esc) return; // sem escola: a tela de aviso já foi mostrada
+  currentRole = esc.papel || role; // o papel vale por escola
   if(emModoLeitura()) instalarModoLeitura();
   g('login-overlay').style.display = 'none';
   document.querySelector('.sidebar').style.display = '';
@@ -1875,6 +1934,109 @@ async function onAuthReady(session){
     document.querySelector('.main').prepend(av);
   }
   await bootApp();
+}
+
+/* ───────── Escolha da escola ───────── */
+async function carregarEscolasDoUsuario(){
+  const { data, error } = await sb.from('membros')
+    .select('escola_id,papel,escolas(id,nome,slug,config,ativo)')
+    .eq('user_id', currentUser.id);
+  if(error) throw error;
+  return (data||[])
+    .filter(m=>m.escolas && m.escolas.ativo!==false)
+    .map(m=>({ id:m.escolas.id, nome:m.escolas.nome, slug:m.escolas.slug, config:m.escolas.config||{}, papel:m.papel }))
+    .sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR'));
+}
+function mostrarTelaEscola(titulo, erro){
+  g('login-overlay').style.display = 'flex';
+  g('login-form').style.display = 'none';
+  g('escola-picker').style.display = '';
+  g('escola-picker-titulo').textContent = titulo;
+  g('escola-picker-erro').textContent = erro || '';
+}
+function pedirEscola(lista){
+  return new Promise(resolve=>{
+    mostrarTelaEscola('Escolha a escola');
+    const box = g('escola-picker-lista');
+    box.innerHTML = '';
+    lista.forEach(e=>{
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'escola-pick';
+      b.textContent = e.nome;
+      const sm = document.createElement('small');
+      sm.textContent = e.papel==='coordenacao' ? 'Coordenação' : (e.papel==='simulacao' ? 'Simulação (leitura)' : 'Funcionário');
+      b.appendChild(sm);
+      b.onclick = ()=>{ box.innerHTML=''; g('escola-picker').style.display='none'; resolve(e); };
+      box.appendChild(b);
+    });
+  });
+}
+async function escolherEscola(){
+  try{ ESCOLAS_DO_USUARIO = await carregarEscolasDoUsuario(); }
+  catch(err){
+    console.error('Falha ao carregar as escolas do usuário:', err);
+    mostrarTelaEscola('Acesso', 'Não foi possível carregar as escolas desta conta. Tente novamente em instantes.');
+    return null;
+  }
+  if(!ESCOLAS_DO_USUARIO.length){
+    mostrarTelaEscola('Acesso', 'Esta conta ainda não está ligada a nenhuma escola. Fale com a Vital.');
+    return null;
+  }
+  let salvo = null; try{ salvo = localStorage.getItem('escola_selecionada'); }catch(e){}
+  const esc = ESCOLAS_DO_USUARIO.find(e=>e.id===salvo)
+           || (ESCOLAS_DO_USUARIO.length===1 ? ESCOLAS_DO_USUARIO[0] : await pedirEscola(ESCOLAS_DO_USUARIO));
+  try{ localStorage.setItem('escola_selecionada', esc.id); }catch(e){}
+  escolaAtual = esc;
+  aplicarConfigEscola(esc);
+  return esc;
+}
+// Troca de escola: recarrega a página, para nenhum dado da escola anterior ficar na memória
+function trocarEscola(id){
+  if(!id || (escolaAtual && id===escolaAtual.id)) return;
+  if(pendingCloudSaves > 0 && !confirm('Ainda há valores sendo salvos. Trocar de escola mesmo assim?')){ g('sb-escola-sel').value = escolaAtual.id; return; }
+  try{ localStorage.setItem('escola_selecionada', id); }catch(e){}
+  location.reload();
+}
+function aplicarConfigEscola(esc){
+  const cfg = esc.config || {};
+  // Empresas do grupo (nomes e quais posições a escola usa)
+  const lista = Array.isArray(cfg.empresas_grupo) ? cfg.empresas_grupo.filter(e=>e && SLOTS_EMPRESA.includes(e.id)) : [];
+  EMPRESAS_GRUPO = (lista.length ? lista : EMPRESAS_GRUPO_PADRAO).map(e=>({ id:e.id, nome:e.nome||e.id }));
+  // "sociedade" é a empresa da escola (Custo por Turma, Rateio de Despesas): é obrigatória
+  if(!EMPRESAS_GRUPO.some(e=>e.id==='sociedade')) EMPRESAS_GRUPO.push({ id:'sociedade', nome:esc.nome });
+  resultadoGrupo = {}; despesaContas = {};
+  EMPRESAS_GRUPO.forEach(e=>{ resultadoGrupo[e.id]={}; despesaContas[e.id]={}; });
+  // Saldos bancários: empresas e aplicações próprias da escola
+  const sd = cfg.saldos || {};
+  if(Array.isArray(sd.empresas_aplicacao)) EMPRESAS_APLIC = sd.empresas_aplicacao.slice();
+  if(Array.isArray(sd.aplicacoes))         APLICACOES     = sd.aplicacoes.slice();
+  if(Array.isArray(sd.empresas_conta))     EMPRESAS_CC    = sd.empresas_conta.slice();
+  // Seletores de empresa (Resultado do Grupo e Dashboard)
+  const opts = EMPRESAS_GRUPO.map(e=>`<option value="${e.id}">${escHtml(e.nome)}</option>`).join('');
+  const n = EMPRESAS_GRUPO.length;
+  const cons = `<option value="consolidado">🏢 Consolidado (${n} ${n===1?'empresa':'empresas'})</option>`;
+  const sg = g('grupo-empresa-sel'); if(sg) sg.innerHTML = opts + cons;
+  const sdash = g('dash-empresa-sel'); if(sdash) sdash.innerHTML = cons + opts;
+  // Cadastro de funcionário: % por empresa só das empresas da escola, com os nomes dela
+  SLOTS_EMPRESA.forEach(id=>{
+    const inp = g('f-pct-'+id); if(!inp) return;
+    const grp = inp.closest('.form-group'); if(!grp) return;
+    const e = EMPRESAS_GRUPO.find(x=>x.id===id);
+    grp.style.display = e ? '' : 'none';
+    const lb = grp.querySelector('label'); if(lb && e) lb.textContent = '% ' + e.nome;
+  });
+  // Marca da escola
+  g('sb-escola-nome').textContent = esc.nome;
+  document.title = esc.nome + ' — Custo por Turma';
+  const sel = g('sb-escola-sel');
+  if(sel && ESCOLAS_DO_USUARIO.length > 1){
+    sel.innerHTML = ESCOLAS_DO_USUARIO.map(e=>`<option value="${e.id}">${escHtml(e.nome)}</option>`).join('');
+    sel.value = esc.id; sel.style.display = '';
+  }
+  // Botão que recarrega as planilhas de 2026 do Santo Ângelo
+  if(!usaSementesSantoAngelo()){
+    document.querySelectorAll('[onclick="recarregarDadosPlanilhas()"]').forEach(b=>b.style.display='none');
+  }
 }
 
 async function cloudLoadAll(){
@@ -1939,8 +2101,8 @@ async function cloudSyncSaldos(){
 async function migrarDadosDoNavegador(){
   if(!confirm('Isso vai enviar todos os dados salvos NESTE NAVEGADOR para o banco de dados online (mesclando com o que já existir na nuvem). Use apenas uma vez, no navegador onde os dados originais foram preenchidos. Deseja continuar?')) return;
   let raw=null, rawSaldo=null;
-  try{ raw = JSON.parse(localStorage.getItem('cpt_mensal_v1')); }catch(e){}
-  try{ rawSaldo = JSON.parse(localStorage.getItem('saldoBancario')); }catch(e){}
+  try{ raw = JSON.parse(localStorage.getItem(chaveLocal('cpt_mensal_v1'))); }catch(e){}
+  try{ rawSaldo = JSON.parse(localStorage.getItem(chaveLocal('saldoBancario'))); }catch(e){}
   if(!raw && !rawSaldo){ alert('Nenhum dado local encontrado neste navegador.'); return; }
   if(raw && raw.allMonths) Object.assign(allMonths, raw.allMonths);
   if(rawSaldo) Object.assign(saldoBancario, rawSaldo);
@@ -1953,12 +2115,14 @@ async function migrarDadosDoNavegador(){
 /* ═══════════════════════════════════════════════════════
    RESULTADO DO GRUPO ECONÔMICO (4 empresas) — Balancete detalhado
 ═══════════════════════════════════════════════════════ */
-const EMPRESAS_GRUPO = [
+// Padrão (Santo Ângelo). Cada escola define as suas em escolas.config.empresas_grupo
+const EMPRESAS_GRUPO_PADRAO = [
   {id:'cantina',   nome:'Cantina'},
   {id:'tms',       nome:'TMS'},
   {id:'ts',        nome:'TS'},
   {id:'sociedade', nome:'Sociedade'}
 ];
+let EMPRESAS_GRUPO = EMPRESAS_GRUPO_PADRAO.map(e=>({...e}));
 const MESES_NOMES = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
 
 const PLANO_CONTAS_BASE = [
@@ -2595,6 +2759,7 @@ function _aplicarSeedDespesaContas(){
 }
 
 async function recarregarDadosPlanilhas(){
+  if(!usaSementesSantoAngelo()){ alert('Os dados das planilhas de 2026 são só do Colégio Santo Ângelo.'); return; }
   if(!confirm('Isso vai preencher (ou sobrescrever) Janeiro a Junho/2026 com os valores originais das planilhas enviadas — tanto o balancete de despesas por conta quanto a receita de Cantina e Sociedade. Deseja continuar?')) return;
   const receita = {
     cantina:  [180506.30,189495.92,207779.88,192177.94,206432.57,195044.41],
@@ -4603,9 +4768,10 @@ function custoDespPorTurmaOf(hs){
 /* ═══════════════════════════════════════════════════════
    SALDOS BANCÁRIOS
 ═══════════════════════════════════════════════════════ */
-const EMPRESAS_APLIC = ['CANTINA','TS','TMS','SOCIEDADE INFANTIL','SOCIEDADE FUND'];
-const APLICACOES     = ['GIRO','PLENO','SIGMA','CDB','MEGA','EQUIL','CDB2'];
-const EMPRESAS_CC    = ['CANTINA','SOCIEDADE INFANTIL','SOCIEDADE FUND','SOCIEDADE MEDIO','SISPRIME','TS','TMS'];
+// Padrão (Santo Ângelo). Cada escola define as suas em escolas.config.saldos
+let EMPRESAS_APLIC = ['CANTINA','TS','TMS','SOCIEDADE INFANTIL','SOCIEDADE FUND'];
+let APLICACOES     = ['GIRO','PLENO','SIGMA','CDB','MEGA','EQUIL','CDB2'];
+let EMPRESAS_CC    = ['CANTINA','SOCIEDADE INFANTIL','SOCIEDADE FUND','SOCIEDADE MEDIO','SISPRIME','TS','TMS'];
 
 let currentSaldoMes = null; // "YYYY-MM"
 let currentSaldoYear = null; // "YYYY"
@@ -4628,12 +4794,12 @@ function saldoMesLabelLong(m){
 }
 
 function saveSaldoState(){
-  try{ localStorage.setItem('saldoBancario', JSON.stringify(saldoBancario)); }catch(e){}
+  try{ localStorage.setItem(chaveLocal('saldoBancario'), JSON.stringify(saldoBancario)); }catch(e){}
   cloudSyncSaldos();
 }
 function loadSaldoState(){
   try{
-    const raw=localStorage.getItem('saldoBancario');
+    const raw=localStorage.getItem(chaveLocal('saldoBancario'));
     if(raw) saldoBancario=JSON.parse(raw);
   }catch(e){}
 }
@@ -6355,7 +6521,7 @@ function renderResultado(){
    PERSISTÊNCIA MENSAL
 ═══════════════════════════════════════════════════════ */
 function saveAll(){
-  try{ localStorage.setItem('cpt_mensal_v1', JSON.stringify({allMonths,currentComp,nF,nT,nD})); }catch(e){}
+  try{ localStorage.setItem(chaveLocal('cpt_mensal_v1'), JSON.stringify({allMonths,currentComp,nF,nT,nD})); }catch(e){}
   cloudSyncAllMeses();
 }
 
@@ -6414,7 +6580,7 @@ async function bootApp(){
   const ok = await cloudLoadAll();
   if(!ok){
   try{
-    const p=JSON.parse(localStorage.getItem('cpt_mensal_v1'));
+    const p=JSON.parse(localStorage.getItem(chaveLocal('cpt_mensal_v1')));
     if(p && p.allMonths){
       allMonths=p.allMonths;
       if(p.currentComp) currentComp=p.currentComp;
@@ -6433,11 +6599,11 @@ async function bootApp(){
     if(!okGrupo || !okContas){
       mostrarAvisoErro('Falha ao carregar os dados do Resultado do Grupo da nuvem');
     }
-    if(okGrupo && currentRole==='coordenacao' && vazioResultadoGrupo()){
+    if(okGrupo && currentRole==='coordenacao' && usaSementesSantoAngelo() && vazioResultadoGrupo()){
       seedResultadoGrupo();
       await cloudSyncResultadoGrupoAll();
     }
-    if(okContas && currentRole==='coordenacao' && vazioDespesaContas()){
+    if(okContas && currentRole==='coordenacao' && usaSementesSantoAngelo() && vazioDespesaContas()){
       seedDespesaContas();
       await cloudSyncDespesaContasAll();
     }
@@ -6447,6 +6613,7 @@ async function bootApp(){
 
 // Pré-carga das despesas de Maio/2025 da imagem enviada pelo usuário
 (function seedMaio(){
+  if(!usaSementesSantoAngelo()) return; // dados de maio/2026 do Santo Ângelo
   const COMP='2026-05';
   if(allMonths[COMP]&&allMonths[COMP]&&allMonths[COMP].S&&allMonths[COMP].S.despesas.length>0) return;
   const desp=[
@@ -6506,6 +6673,7 @@ async function bootApp(){
 
 // Seed saldos bancários com dados históricos da planilha
 (function seedSaldosBancarios(){
+  if(!usaSementesSantoAngelo()) return; // saldos históricos do Santo Ângelo
   const seed = {"2025-10": {"aplicacoes": [{"id": "A-CANTINA-GIRO", "empresa": "CANTINA", "aplicacao": "GIRO", "saldo": 9695.43, "rend": 0}, {"id": "A-CANTINA-PLENO", "empresa": "CANTINA", "aplicacao": "PLENO", "saldo": 52726.91, "rend": 0}, {"id": "A-CANTINA-SIGMA", "empresa": "CANTINA", "aplicacao": "SIGMA", "saldo": 907011.56, "rend": 0}, {"id": "A-CANTINA-CDB", "empresa": "CANTINA", "aplicacao": "CDB", "saldo": 0, "rend": 0}, {"id": "A-TS-GIRO", "empresa": "TS", "aplicacao": "GIRO", "saldo": 55841.48, "rend": 0}, {"id": "A-TS-MEGA", "empresa": "TS", "aplicacao": "MEGA", "saldo": 456644.86, "rend": 0}, {"id": "A-TS-SIGMA", "empresa": "TS", "aplicacao": "SIGMA", "saldo": 371819.85, "rend": 0}, {"id": "A-TS-CDB", "empresa": "TS", "aplicacao": "CDB", "saldo": 0, "rend": 0}, {"id": "A-TMS-GIRO", "empresa": "TMS", "aplicacao": "GIRO", "saldo": 47940.41, "rend": 0}, {"id": "A-TMS-MEGA", "empresa": "TMS", "aplicacao": "MEGA", "saldo": 542008.43, "rend": 0}, {"id": "A-TMS-SIGMA", "empresa": "TMS", "aplicacao": "SIGMA", "saldo": 169297.43, "rend": 0}, {"id": "A-TMS-CDB", "empresa": "TMS", "aplicacao": "CDB", "saldo": 116346.11, "rend": 0}, {"id": "A-SOCIEDADE INFANTIL-GIRO", "empresa": "SOCIEDADE INFANTIL", "aplicacao": "GIRO", "saldo": 0, "rend": 0}, {"id": "A-SOCIEDADE INFANTIL-CDB", "empresa": "SOCIEDADE INFANTIL", "aplicacao": "CDB", "saldo": 0, "rend": 0}, {"id": "A-SOCIEDADE FUND-GIRO", "empresa": "SOCIEDADE FUND", "aplicacao": "GIRO", "saldo": 177111.31, "rend": 0}, {"id": "A-SOCIEDADE FUND-EQUIL", "empresa": "SOCIEDADE FUND", "aplicacao": "EQUIL", "saldo": 14891.99, "rend": 0}, {"id": "A-SOCIEDADE FUND-CDB", "empresa": "SOCIEDADE FUND", "aplicacao": "CDB", "saldo": 391027.7, "rend": 0}, {"id": "A-SOCIEDADE FUND-CDB2", "empresa": "SOCIEDADE FUND", "aplicacao": "CDB2", "saldo": 0, "rend": 0}], "contas": [{"id": "C-CANTINA", "empresa": "CANTINA", "saldo": 1162.33}, {"id": "C-SOCIEDADE INFANTIL", "empresa": "SOCIEDADE INFANTIL", "saldo": 0}, {"id": "C-SOCIEDADE FUND", "empresa": "SOCIEDADE FUND", "saldo": 11669.6}, {"id": "C-SOCIEDADE MEDIO", "empresa": "SOCIEDADE MEDIO", "saldo": 40087.84}, {"id": "C-SISPRIME", "empresa": "SISPRIME", "saldo": 7379.95}, {"id": "C-TS", "empresa": "TS", "saldo": 1393.89}, {"id": "C-TMS", "empresa": "TMS", "saldo": 2754.79}]}, "2025-11": {"aplicacoes": [{"id": "A-CANTINA-GIRO", "empresa": "CANTINA", "aplicacao": "GIRO", "saldo": 45983.32, "rend": 0}, {"id": "A-CANTINA-PLENO", "empresa": "CANTINA", "aplicacao": "PLENO", "saldo": 60187.22, "rend": 0}, {"id": "A-CANTINA-SIGMA", "empresa": "CANTINA", "aplicacao": "SIGMA", "saldo": 1010276.5, "rend": 0}, {"id": "A-CANTINA-CDB", "empresa": "CANTINA", "aplicacao": "CDB", "saldo": 0, "rend": 0}, {"id": "A-TS-GIRO", "empresa": "TS", "aplicacao": "GIRO", "saldo": 31743.97, "rend": 0}, {"id": "A-TS-MEGA", "empresa": "TS", "aplicacao": "MEGA", "saldo": 456848.87, "rend": 0}, {"id": "A-TS-SIGMA", "empresa": "TS", "aplicacao": "SIGMA", "saldo": 336518.77, "rend": 0}, {"id": "A-TS-CDB", "empresa": "TS", "aplicacao": "CDB", "saldo": 0, "rend": 0}, {"id": "A-TMS-GIRO", "empresa": "TMS", "aplicacao": "GIRO", "saldo": 70159.76, "rend": 0}, {"id": "A-TMS-MEGA", "empresa": "TMS", "aplicacao": "MEGA", "saldo": 542730.11, "rend": 0}, {"id": "A-TMS-SIGMA", "empresa": "TMS", "aplicacao": "SIGMA", "saldo": 169325.83, "rend": 0}, {"id": "A-TMS-CDB", "empresa": "TMS", "aplicacao": "CDB", "saldo": 117293.9, "rend": 0}, {"id": "A-SOCIEDADE INFANTIL-GIRO", "empresa": "SOCIEDADE INFANTIL", "aplicacao": "GIRO", "saldo": 0, "rend": 0}, {"id": "A-SOCIEDADE INFANTIL-CDB", "empresa": "SOCIEDADE INFANTIL", "aplicacao": "CDB", "saldo": 41329.59, "rend": 0}, {"id": "A-SOCIEDADE FUND-GIRO", "empresa": "SOCIEDADE FUND", "aplicacao": "GIRO", "saldo": 58835.8, "rend": 0}, {"id": "A-SOCIEDADE FUND-EQUIL", "empresa": "SOCIEDADE FUND", "aplicacao": "EQUIL", "saldo": 16954.13, "rend": 0}, {"id": "A-SOCIEDADE FUND-CDB", "empresa": "SOCIEDADE FUND", "aplicacao": "CDB", "saldo": 0, "rend": 0}, {"id": "A-SOCIEDADE FUND-CDB2", "empresa": "SOCIEDADE FUND", "aplicacao": "CDB2", "saldo": 0, "rend": 0}], "contas": [{"id": "C-CANTINA", "empresa": "CANTINA", "saldo": 0}, {"id": "C-SOCIEDADE INFANTIL", "empresa": "SOCIEDADE INFANTIL", "saldo": 0}, {"id": "C-SOCIEDADE FUND", "empresa": "SOCIEDADE FUND", "saldo": 0}, {"id": "C-SOCIEDADE MEDIO", "empresa": "SOCIEDADE MEDIO", "saldo": 40979.84}, {"id": "C-SISPRIME", "empresa": "SISPRIME", "saldo": 31876.2}, {"id": "C-TS", "empresa": "TS", "saldo": 23939.5}, {"id": "C-TMS", "empresa": "TMS", "saldo": 0}]}, "2025-12": {"aplicacoes": [{"id": "A-CANTINA-GIRO", "empresa": "CANTINA", "aplicacao": "GIRO", "saldo": 11164.36, "rend": 0}, {"id": "A-CANTINA-PLENO", "empresa": "CANTINA", "aplicacao": "PLENO", "saldo": 65495.96, "rend": 0}, {"id": "A-CANTINA-SIGMA", "empresa": "CANTINA", "aplicacao": "SIGMA", "saldo": 1012137.14, "rend": 0}, {"id": "A-CANTINA-CDB", "empresa": "CANTINA", "aplicacao": "CDB", "saldo": 0, "rend": 0}, {"id": "A-TS-GIRO", "empresa": "TS", "aplicacao": "GIRO", "saldo": 54496.58, "rend": 0}, {"id": "A-TS-MEGA", "empresa": "TS", "aplicacao": "MEGA", "saldo": 601898.17, "rend": 0}, {"id": "A-TS-SIGMA", "empresa": "TS", "aplicacao": "SIGMA", "saldo": 340544.04, "rend": 0}, {"id": "A-TS-CDB", "empresa": "TS", "aplicacao": "CDB", "saldo": 0, "rend": 0}, {"id": "A-TMS-GIRO", "empresa": "TMS", "aplicacao": "GIRO", "saldo": 50380.15, "rend": 0}, {"id": "A-TMS-MEGA", "empresa": "TMS", "aplicacao": "MEGA", "saldo": 620004.16, "rend": 0}, {"id": "A-TMS-SIGMA", "empresa": "TMS", "aplicacao": "SIGMA", "saldo": 171351.22, "rend": 0}, {"id": "A-TMS-CDB", "empresa": "TMS", "aplicacao": "CDB", "saldo": 118403.22, "rend": 0}, {"id": "A-SOCIEDADE INFANTIL-GIRO", "empresa": "SOCIEDADE INFANTIL", "aplicacao": "GIRO", "saldo": 15044.25, "rend": 0}, {"id": "A-SOCIEDADE INFANTIL-CDB", "empresa": "SOCIEDADE INFANTIL", "aplicacao": "CDB", "saldo": 41746.06, "rend": 0}, {"id": "A-SOCIEDADE FUND-GIRO", "empresa": "SOCIEDADE FUND", "aplicacao": "GIRO", "saldo": 113954.21, "rend": 0}, {"id": "A-SOCIEDADE FUND-EQUIL", "empresa": "SOCIEDADE FUND", "aplicacao": "EQUIL", "saldo": 19169.64, "rend": 0}, {"id": "A-SOCIEDADE FUND-CDB", "empresa": "SOCIEDADE FUND", "aplicacao": "CDB", "saldo": 7558.78, "rend": 0}, {"id": "A-SOCIEDADE FUND-CDB2", "empresa": "SOCIEDADE FUND", "aplicacao": "CDB2", "saldo": 0, "rend": 0}], "contas": [{"id": "C-CANTINA", "empresa": "CANTINA", "saldo": 25164.6}, {"id": "C-SOCIEDADE INFANTIL", "empresa": "SOCIEDADE INFANTIL", "saldo": 19337.8}, {"id": "C-SOCIEDADE FUND", "empresa": "SOCIEDADE FUND", "saldo": 56053.37}, {"id": "C-SOCIEDADE MEDIO", "empresa": "SOCIEDADE MEDIO", "saldo": 31485.42}, {"id": "C-SISPRIME", "empresa": "SISPRIME", "saldo": 9551.12}, {"id": "C-TS", "empresa": "TS", "saldo": 39858.32}, {"id": "C-TMS", "empresa": "TMS", "saldo": 7012.53}]}, "2026-01": {"aplicacoes": [{"id": "A-CANTINA-GIRO", "empresa": "CANTINA", "aplicacao": "GIRO", "saldo": 11281.9, "rend": 0}, {"id": "A-CANTINA-PLENO", "empresa": "CANTINA", "aplicacao": "PLENO", "saldo": 66498.44, "rend": 0}, {"id": "A-CANTINA-SIGMA", "empresa": "CANTINA", "aplicacao": "SIGMA", "saldo": 1023751.89, "rend": 0}, {"id": "A-CANTINA-CDB", "empresa": "CANTINA", "aplicacao": "CDB", "saldo": 50000.0, "rend": 0}, {"id": "A-TS-GIRO", "empresa": "TS", "aplicacao": "GIRO", "saldo": 55070.35, "rend": 0}, {"id": "A-TS-MEGA", "empresa": "TS", "aplicacao": "MEGA", "saldo": 608865.63, "rend": 0}, {"id": "A-TS-SIGMA", "empresa": "TS", "aplicacao": "SIGMA", "saldo": 344451.94, "rend": 0}, {"id": "A-TS-CDB", "empresa": "TS", "aplicacao": "CDB", "saldo": 0, "rend": 0}, {"id": "A-TMS-GIRO", "empresa": "TMS", "aplicacao": "GIRO", "saldo": 50910.58, "rend": 0}, {"id": "A-TMS-MEGA", "empresa": "TMS", "aplicacao": "MEGA", "saldo": 627181.19, "rend": 0}, {"id": "A-TMS-SIGMA", "empresa": "TMS", "aplicacao": "SIGMA", "saldo": 173317.55, "rend": 0}, {"id": "A-TMS-CDB", "empresa": "TMS", "aplicacao": "CDB", "saldo": 119474.13, "rend": 0}, {"id": "A-SOCIEDADE INFANTIL-GIRO", "empresa": "SOCIEDADE INFANTIL", "aplicacao": "GIRO", "saldo": 15202.65, "rend": 0}, {"id": "A-SOCIEDADE INFANTIL-CDB", "empresa": "SOCIEDADE INFANTIL", "aplicacao": "CDB", "saldo": 0, "rend": 0}, {"id": "A-SOCIEDADE FUND-GIRO", "empresa": "SOCIEDADE FUND", "aplicacao": "GIRO", "saldo": 59699.41, "rend": 0}, {"id": "A-SOCIEDADE FUND-EQUIL", "empresa": "SOCIEDADE FUND", "aplicacao": "EQUIL", "saldo": 21397.92, "rend": 0}, {"id": "A-SOCIEDADE FUND-CDB", "empresa": "SOCIEDADE FUND", "aplicacao": "CDB", "saldo": 7624.37, "rend": 0}, {"id": "A-SOCIEDADE FUND-CDB2", "empresa": "SOCIEDADE FUND", "aplicacao": "CDB2", "saldo": 0, "rend": 0}], "contas": [{"id": "C-CANTINA", "empresa": "CANTINA", "saldo": 120490.4}, {"id": "C-SOCIEDADE INFANTIL", "empresa": "SOCIEDADE INFANTIL", "saldo": 165338.98}, {"id": "C-SOCIEDADE FUND", "empresa": "SOCIEDADE FUND", "saldo": 58073.26}, {"id": "C-SOCIEDADE MEDIO", "empresa": "SOCIEDADE MEDIO", "saldo": 98815.67}, {"id": "C-SISPRIME", "empresa": "SISPRIME", "saldo": 20310.87}, {"id": "C-TS", "empresa": "TS", "saldo": 79930.29}, {"id": "C-TMS", "empresa": "TMS", "saldo": 25166.15}]}, "2026-02": {"aplicacoes": [{"id": "A-CANTINA-GIRO", "empresa": "CANTINA", "aplicacao": "GIRO", "saldo": 50264.08, "rend": 0}, {"id": "A-CANTINA-PLENO", "empresa": "CANTINA", "aplicacao": "PLENO", "saldo": 67149.08, "rend": 0}, {"id": "A-CANTINA-SIGMA", "empresa": "CANTINA", "aplicacao": "SIGMA", "saldo": 1071483.13, "rend": 0}, {"id": "A-CANTINA-CDB", "empresa": "CANTINA", "aplicacao": "CDB", "saldo": 50696.03, "rend": 0}, {"id": "A-TS-GIRO", "empresa": "TS", "aplicacao": "GIRO", "saldo": 33863.72, "rend": 0}, {"id": "A-TS-MEGA", "empresa": "TS", "aplicacao": "MEGA", "saldo": 615012.51, "rend": 0}, {"id": "A-TS-SIGMA", "empresa": "TS", "aplicacao": "SIGMA", "saldo": 347817.49, "rend": 0}, {"id": "A-TS-CDB", "empresa": "TS", "aplicacao": "CDB", "saldo": 145000.0, "rend": 0}, {"id": "A-TMS-GIRO", "empresa": "TMS", "aplicacao": "GIRO", "saldo": 33257.84, "rend": 0}, {"id": "A-TMS-MEGA", "empresa": "TMS", "aplicacao": "MEGA", "saldo": 633512.99, "rend": 0}, {"id": "A-TMS-SIGMA", "empresa": "TMS", "aplicacao": "SIGMA", "saldo": 175010.99, "rend": 0}, {"id": "A-TMS-CDB", "empresa": "TMS", "aplicacao": "CDB", "saldo": 120401.5, "rend": 0}, {"id": "A-SOCIEDADE INFANTIL-GIRO", "empresa": "SOCIEDADE INFANTIL", "aplicacao": "GIRO", "saldo": 32736.95, "rend": 0}, {"id": "A-SOCIEDADE INFANTIL-CDB", "empresa": "SOCIEDADE INFANTIL", "aplicacao": "CDB", "saldo": 207046.88, "rend": 0}, {"id": "A-SOCIEDADE FUND-GIRO", "empresa": "SOCIEDADE FUND", "aplicacao": "GIRO", "saldo": 52825.79, "rend": 0}, {"id": "A-SOCIEDADE FUND-EQUIL", "empresa": "SOCIEDADE FUND", "aplicacao": "EQUIL", "saldo": 23603.59, "rend": 0}, {"id": "A-SOCIEDADE FUND-CDB", "empresa": "SOCIEDADE FUND", "aplicacao": "CDB", "saldo": 57681.16, "rend": 0}, {"id": "A-SOCIEDADE FUND-CDB2", "empresa": "SOCIEDADE FUND", "aplicacao": "CDB2", "saldo": 0, "rend": 0}], "contas": [{"id": "C-CANTINA", "empresa": "CANTINA", "saldo": 0}, {"id": "C-SOCIEDADE INFANTIL", "empresa": "SOCIEDADE INFANTIL", "saldo": 0}, {"id": "C-SOCIEDADE FUND", "empresa": "SOCIEDADE FUND", "saldo": 1203.88}, {"id": "C-SOCIEDADE MEDIO", "empresa": "SOCIEDADE MEDIO", "saldo": 32841.59}, {"id": "C-SISPRIME", "empresa": "SISPRIME", "saldo": 8093.51}, {"id": "C-TS", "empresa": "TS", "saldo": 0}, {"id": "C-TMS", "empresa": "TMS", "saldo": 0}]}, "2026-03": {"aplicacoes": [{"id": "A-CANTINA-GIRO", "empresa": "CANTINA", "aplicacao": "GIRO", "saldo": 50820.69, "rend": 0}, {"id": "A-CANTINA-PLENO", "empresa": "CANTINA", "aplicacao": "PLENO", "saldo": 74029.73, "rend": 0}, {"id": "A-CANTINA-SIGMA", "empresa": "CANTINA", "aplicacao": "SIGMA", "saldo": 1084422.68, "rend": 0}, {"id": "A-CANTINA-CDB", "empresa": "CANTINA", "aplicacao": "CDB", "saldo": 56195.07, "rend": 0}, {"id": "A-TS-GIRO", "empresa": "TS", "aplicacao": "GIRO", "saldo": 10824.97, "rend": 0}, {"id": "A-TS-MEGA", "empresa": "TS", "aplicacao": "MEGA", "saldo": 622273.73, "rend": 0}, {"id": "A-TS-SIGMA", "empresa": "TS", "aplicacao": "SIGMA", "saldo": 209361.77, "rend": 0}, {"id": "A-TS-CDB", "empresa": "TS", "aplicacao": "CDB", "saldo": 146294.51, "rend": 0}, {"id": "A-TMS-GIRO", "empresa": "TMS", "aplicacao": "GIRO", "saldo": 33626.12, "rend": 0}, {"id": "A-TMS-MEGA", "empresa": "TMS", "aplicacao": "MEGA", "saldo": 640992.63, "rend": 0}, {"id": "A-TMS-SIGMA", "empresa": "TMS", "aplicacao": "SIGMA", "saldo": 177124.48, "rend": 0}, {"id": "A-TMS-CDB", "empresa": "TMS", "aplicacao": "CDB", "saldo": 122771.99, "rend": 0}, {"id": "A-SOCIEDADE INFANTIL-GIRO", "empresa": "SOCIEDADE INFANTIL", "aplicacao": "GIRO", "saldo": 23578.89, "rend": 0}, {"id": "A-SOCIEDADE INFANTIL-CDB", "empresa": "SOCIEDADE INFANTIL", "aplicacao": "CDB", "saldo": 208889.27, "rend": 0}, {"id": "A-SOCIEDADE FUND-GIRO", "empresa": "SOCIEDADE FUND", "aplicacao": "GIRO", "saldo": 27876.41, "rend": 0}, {"id": "A-SOCIEDADE FUND-EQUIL", "empresa": "SOCIEDADE FUND", "aplicacao": "EQUIL", "saldo": 26865.56, "rend": 0}, {"id": "A-SOCIEDADE FUND-CDB", "empresa": "SOCIEDADE FUND", "aplicacao": "CDB", "saldo": 108221.31, "rend": 0}, {"id": "A-SOCIEDADE FUND-CDB2", "empresa": "SOCIEDADE FUND", "aplicacao": "CDB2", "saldo": 135000.0, "rend": 0}], "contas": [{"id": "C-CANTINA", "empresa": "CANTINA", "saldo": 31714.94}, {"id": "C-SOCIEDADE INFANTIL", "empresa": "SOCIEDADE INFANTIL", "saldo": 11998.65}, {"id": "C-SOCIEDADE FUND", "empresa": "SOCIEDADE FUND", "saldo": 25219.05}, {"id": "C-SOCIEDADE MEDIO", "empresa": "SOCIEDADE MEDIO", "saldo": 33472.21}, {"id": "C-SISPRIME", "empresa": "SISPRIME", "saldo": 9552.58}, {"id": "C-TS", "empresa": "TS", "saldo": 56028.72}, {"id": "C-TMS", "empresa": "TMS", "saldo": 66031.39}]}, "2026-04": {"aplicacoes": [{"id": "A-CANTINA-GIRO", "empresa": "CANTINA", "aplicacao": "GIRO", "saldo": 35073.86, "rend": 0}, {"id": "A-CANTINA-PLENO", "empresa": "CANTINA", "aplicacao": "PLENO", "saldo": 80220.65, "rend": 0}, {"id": "A-CANTINA-SIGMA", "empresa": "CANTINA", "aplicacao": "SIGMA", "saldo": 1196310.74, "rend": 0}, {"id": "A-CANTINA-CDB", "empresa": "CANTINA", "aplicacao": "CDB", "saldo": 56649.1, "rend": 0}, {"id": "A-TS-GIRO", "empresa": "TS", "aplicacao": "GIRO", "saldo": 6568.79, "rend": 0}, {"id": "A-TS-MEGA", "empresa": "TS", "aplicacao": "MEGA", "saldo": 629068.79, "rend": 0}, {"id": "A-TS-SIGMA", "empresa": "TS", "aplicacao": "SIGMA", "saldo": 124024.28, "rend": 0}, {"id": "A-TS-CDB", "empresa": "TS", "aplicacao": "CDB", "saldo": 147472.26, "rend": 0}, {"id": "A-TMS-GIRO", "empresa": "TMS", "aplicacao": "GIRO", "saldo": 33953.51, "rend": 0}, {"id": "A-TMS-MEGA", "empresa": "TMS", "aplicacao": "MEGA", "saldo": 647992.11, "rend": 0}, {"id": "A-TMS-SIGMA", "empresa": "TMS", "aplicacao": "SIGMA", "saldo": 179009.76, "rend": 0}, {"id": "A-TMS-CDB", "empresa": "TMS", "aplicacao": "CDB", "saldo": 318625.06, "rend": 0}, {"id": "A-SOCIEDADE INFANTIL-GIRO", "empresa": "SOCIEDADE INFANTIL", "aplicacao": "GIRO", "saldo": 19228.29, "rend": 0}, {"id": "A-SOCIEDADE INFANTIL-CDB", "empresa": "SOCIEDADE INFANTIL", "aplicacao": "CDB", "saldo": 286602.18, "rend": 0}, {"id": "A-SOCIEDADE FUND-GIRO", "empresa": "SOCIEDADE FUND", "aplicacao": "GIRO", "saldo": 24575.28, "rend": 0}, {"id": "A-SOCIEDADE FUND-EQUIL", "empresa": "SOCIEDADE FUND", "aplicacao": "EQUIL", "saldo": 1822.51, "rend": 0}, {"id": "A-SOCIEDADE FUND-CDB", "empresa": "SOCIEDADE FUND", "aplicacao": "CDB", "saldo": 169333.84, "rend": 0}, {"id": "A-SOCIEDADE FUND-CDB2", "empresa": "SOCIEDADE FUND", "aplicacao": "CDB2", "saldo": 136205.23, "rend": 0}], "contas": [{"id": "C-CANTINA", "empresa": "CANTINA", "saldo": 6008.4}, {"id": "C-SOCIEDADE INFANTIL", "empresa": "SOCIEDADE INFANTIL", "saldo": 5352.45}, {"id": "C-SOCIEDADE FUND", "empresa": "SOCIEDADE FUND", "saldo": 6086.98}, {"id": "C-SOCIEDADE MEDIO", "empresa": "SOCIEDADE MEDIO", "saldo": 17572.2}, {"id": "C-SISPRIME", "empresa": "SISPRIME", "saldo": 24134.42}, {"id": "C-TS", "empresa": "TS", "saldo": 32477.41}, {"id": "C-TMS", "empresa": "TMS", "saldo": 21613.13}]}, "2026-05": {"aplicacoes": [{"id": "A-CANTINA-GIRO", "empresa": "CANTINA", "aplicacao": "GIRO", "saldo": 35224.51, "rend": 337.88}, {"id": "A-CANTINA-PLENO", "empresa": "CANTINA", "aplicacao": "PLENO", "saldo": 84703.01, "rend": 877.97}, {"id": "A-CANTINA-SIGMA", "empresa": "CANTINA", "aplicacao": "SIGMA", "saldo": 1249476.56, "rend": 12916.89}, {"id": "A-CANTINA-CDB", "empresa": "CANTINA", "aplicacao": "CDB", "saldo": 57100.48, "rend": 451.38}, {"id": "A-TS-GIRO", "empresa": "TS", "aplicacao": "GIRO", "saldo": 6596.19, "rend": 63.28}, {"id": "A-TS-MEGA", "empresa": "TS", "aplicacao": "MEGA", "saldo": 629986.95, "rend": 6929.67}, {"id": "A-TS-SIGMA", "empresa": "TS", "aplicacao": "SIGMA", "saldo": 82659.91, "rend": 961.45}, {"id": "A-TS-CDB", "empresa": "TS", "aplicacao": "CDB", "saldo": 148643.13, "rend": 1510.8}, {"id": "A-TMS-GIRO", "empresa": "TMS", "aplicacao": "GIRO", "saldo": 34095.11, "rend": 327.08}, {"id": "A-TMS-MEGA", "empresa": "TMS", "aplicacao": "MEGA", "saldo": 648835.03, "rend": 7138.12}, {"id": "A-TMS-SIGMA", "empresa": "TMS", "aplicacao": "SIGMA", "saldo": 82118.39, "rend": 1845.27}, {"id": "A-TMS-CDB", "empresa": "TMS", "aplicacao": "CDB", "saldo": 321407.05, "rend": 3300.78}, {"id": "A-SOCIEDADE INFANTIL-GIRO", "empresa": "SOCIEDADE INFANTIL", "aplicacao": "GIRO", "saldo": 19311.89, "rend": 185.23}, {"id": "A-SOCIEDADE INFANTIL-CDB", "empresa": "SOCIEDADE INFANTIL", "aplicacao": "CDB", "saldo": 288991.7, "rend": 2933.04}, {"id": "A-SOCIEDADE FUND-GIRO", "empresa": "SOCIEDADE FUND", "aplicacao": "GIRO", "saldo": 24677.41, "rend": 236.75}, {"id": "A-SOCIEDADE FUND-EQUIL", "empresa": "SOCIEDADE FUND", "aplicacao": "EQUIL", "saldo": 9873.2, "rend": 58.96}, {"id": "A-SOCIEDADE FUND-CDB", "empresa": "SOCIEDADE FUND", "aplicacao": "CDB", "saldo": 170817.31, "rend": 1735.38}, {"id": "A-SOCIEDADE FUND-CDB2", "empresa": "SOCIEDADE FUND", "aplicacao": "CDB2", "saldo": 137301.76, "rend": 1090.13}], "contas": [{"id": "C-CANTINA", "empresa": "CANTINA", "saldo": 75379.91}, {"id": "C-SOCIEDADE INFANTIL", "empresa": "SOCIEDADE INFANTIL", "saldo": 35918.7}, {"id": "C-SOCIEDADE FUND", "empresa": "SOCIEDADE FUND", "saldo": 78264.24}, {"id": "C-SOCIEDADE MEDIO", "empresa": "SOCIEDADE MEDIO", "saldo": 45642.28}, {"id": "C-SISPRIME", "empresa": "SISPRIME", "saldo": 19987.78}, {"id": "C-TS", "empresa": "TS", "saldo": 37082.44}, {"id": "C-TMS", "empresa": "TMS", "saldo": 32129.2}]}};
   let changed = false;
   Object.keys(seed).forEach(mes => {
